@@ -7,6 +7,7 @@ import plotly.express as px
 from datetime import date, timedelta
 import time
 import os
+import json
 
 def painel_adm_filial(renderizar_sidebar=True):
     user = st.session_state.usuario
@@ -125,7 +126,11 @@ def painel_adm_filial(renderizar_sidebar=True):
             """, unsafe_allow_html=True)
         
         # --- MÉTRICAS GLOBAIS (CARDS CUSTOMIZADOS HTML) ---
-        dados_status = db.executar_query("SELECT status_conta, COUNT(*) FROM usuarios WHERE id_filial=%s AND perfil IN ('aluno', 'monitor') GROUP BY status_conta", (id_filial,), fetch=True)
+        dados_status = db.executar_query(
+            "SELECT status_conta, COUNT(*) FROM usuarios WHERE id_filial=%s AND perfil IN ('aluno', 'monitor') AND COALESCE(anonimizado, FALSE)=FALSE GROUP BY status_conta",
+            (id_filial,),
+            fetch=True
+        )
         mapa = {s: q for s, q in dados_status} if dados_status else {}
         qtd_pendentes = mapa.get('Pendente', 0)
         
@@ -156,7 +161,11 @@ def painel_adm_filial(renderizar_sidebar=True):
         # --- SEÇÃO DE APROVAÇÃO DE NOVOS ALUNOS ---
         if qtd_pendentes > 0:
             st.warning(f"🔔 Existem {qtd_pendentes} novos cadastros aguardando aprovação!")
-            novos = db.executar_query("SELECT id, nome_completo, faixa, graus, telefone, data_nascimento FROM usuarios WHERE id_filial=%s AND status_conta='Pendente'", (id_filial,), fetch=True)
+            novos = db.executar_query(
+                "SELECT id, nome_completo, faixa, graus, telefone, data_nascimento FROM usuarios WHERE id_filial=%s AND status_conta='Pendente' AND COALESCE(anonimizado, FALSE)=FALSE",
+                (id_filial,),
+                fetch=True
+            )
             cols_new = st.columns(3)
             for i, novo in enumerate(novos):
                 with cols_new[i % 3]:
@@ -169,6 +178,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                         if b_aprov.button("✅ Aprovar", key=f"acp_p_{novo['id']}", use_container_width=True, type="primary"):
                             db.executar_query("UPDATE usuarios SET status_conta='Ativo' WHERE id=%s", (novo['id'],))
                             db.registrar_nova_faixa(novo['id'], novo['faixa'], manter_graus=True)
+                            db.registrar_log_lgpd(novo['id'], "APROVACAO_CADASTRO", "Cadastro aprovado na administração.", id_ator=user['id'])
                             st.rerun()
                         if b_recus.button("❌ Recusar", key=f"rcs_p_{novo['id']}", use_container_width=True):
                             db.executar_query("DELETE FROM usuarios WHERE id=%s", (novo['id'],))
@@ -180,7 +190,11 @@ def painel_adm_filial(renderizar_sidebar=True):
 
         with col_esq:
             st.markdown("#### 📊 Distribuição de Faixas")
-            dados_f = db.executar_query("SELECT faixa, COUNT(*) as qtd FROM usuarios WHERE id_filial=%s AND status_conta='Ativo' AND perfil='aluno' GROUP BY faixa", (id_filial,), fetch=True)
+            dados_f = db.executar_query(
+                "SELECT faixa, COUNT(*) as qtd FROM usuarios WHERE id_filial=%s AND status_conta='Ativo' AND perfil='aluno' AND COALESCE(anonimizado, FALSE)=FALSE GROUP BY faixa",
+                (id_filial,),
+                fetch=True
+            )
             
             if dados_f:
                 df_f = pd.DataFrame(dados_f, columns=['Faixa', 'Qtd'])
@@ -207,7 +221,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             st.markdown("#### 🎂 Aniversariantes")
             sql_n = """
                 SELECT nome_completo, data_nascimento, telefone, EXTRACT(DAY FROM data_nascimento) as dia
-                FROM usuarios WHERE id_filial=%s AND status_conta='Ativo'
+                FROM usuarios WHERE id_filial=%s AND status_conta='Ativo' AND COALESCE(anonimizado, FALSE)=FALSE
                 AND EXTRACT(MONTH FROM data_nascimento) = EXTRACT(MONTH FROM CURRENT_DATE) ORDER BY dia
             """
             aniversariantes = db.executar_query(sql_n, (id_filial,), fetch=True)
@@ -239,7 +253,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             SELECT u.id, u.nome_completo, u.telefone, u.faixa, MAX(c.data_aula) as ultimo_treino
             FROM usuarios u 
             LEFT JOIN checkins c ON u.id = c.id_aluno
-            WHERE u.id_filial=%s AND u.status_conta='Ativo' AND u.perfil='aluno'
+            WHERE u.id_filial=%s AND u.status_conta='Ativo' AND u.perfil='aluno' AND COALESCE(u.anonimizado, FALSE)=FALSE
             GROUP BY u.id, u.nome_completo, u.telefone, u.faixa
             HAVING MAX(c.data_aula) < CURRENT_DATE - INTERVAL '21 days' OR MAX(c.data_aula) IS NULL
             ORDER BY ultimo_treino ASC NULLS FIRST LIMIT 8
@@ -467,6 +481,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             WHERE id_filial=%s 
             AND status_conta='Ativo' 
             AND perfil='aluno'
+            AND COALESCE(anonimizado, FALSE)=FALSE
             ORDER BY nome_completo
         """, (id_filial,), fetch=True) or []
 
@@ -817,7 +832,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                             st.caption("Não há alunos sem turma.")
 
     # =======================================================
-    # 6. GESTÃO DE ALUNOS (3 COLUNAS + TIMELINE POR MÊS/ANO)
+    # 6. GESTÃO DE ALUNOS (3 COLUNAS + TIMELINE + LGPD)
     # =======================================================
     elif menu_selecionado == "Alunos":
         st.title("👥 Gestão de Alunos")
@@ -869,6 +884,32 @@ def painel_adm_filial(renderizar_sidebar=True):
                 f"border:1px solid rgba(255,255,255,0.2);'>{faixa} {ponteira_html}</span>"
             )
 
+        # --- SOLICITAÇÕES LGPD PENDENTES ---
+        solicitacoes_lgpd = db.executar_query("""
+            SELECT id, nome_completo, email, data_solicitacao_exclusao, anonimizado
+            FROM usuarios
+            WHERE id_filial=%s AND solicitacao_exclusao=TRUE AND COALESCE(anonimizado, FALSE)=FALSE
+            ORDER BY data_solicitacao_exclusao ASC
+        """, (id_filial,), fetch=True) or []
+
+        if solicitacoes_lgpd:
+            with st.container(border=True):
+                st.warning(f"🔒 {len(solicitacoes_lgpd)} solicitação(ões) de exclusão/anonimização LGPD pendente(s)")
+                for sl in solicitacoes_lgpd:
+                    c_sl1, c_sl2, c_sl3 = st.columns([2.5, 1.2, 1.3], vertical_alignment="center")
+                    dt_sl = sl['data_solicitacao_exclusao'].strftime('%d/%m/%Y %H:%M') if sl.get('data_solicitacao_exclusao') else "-"
+                    c_sl1.markdown(f"**{sl['nome_completo'].strip().title()}** ({sl.get('email') or '-'}) — pedido em `{dt_sl}`")
+                    if c_sl2.button("♻️ Anonimizar", key=f"anon_lgpd_{sl['id']}", type="primary", use_container_width=True):
+                        if db.anonimizar_usuario_lgpd(sl['id'], id_ator=user['id']):
+                            st.success("Titular anonimizado conforme LGPD!")
+                            time.sleep(0.6)
+                            st.rerun()
+                    if c_sl3.button("↩️ Manter Conta", key=f"keep_lgpd_{sl['id']}", use_container_width=True):
+                        db.executar_query("UPDATE usuarios SET solicitacao_exclusao=FALSE WHERE id=%s", (sl['id'],))
+                        db.registrar_log_lgpd(sl['id'], "SOLICITACAO_EXCLUSAO_CANCELADA", "Solicitação encerrada sem anonimização.", id_ator=user['id'])
+                        st.rerun()
+            st.divider()
+
         with st.container(border=True):
             c_busca, c_turma, c_status = st.columns([2, 1, 1])
             busca_nome = c_busca.text_input("🔍 Buscar por nome...", placeholder="Digite o nome do aluno")
@@ -877,7 +918,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             d_tf = {f"{t['nome']} ({t['horario']})": t['id'] for t in turmas_f} if turmas_f else {}
             
             sel_tf = c_turma.selectbox("📍 Filtrar Turma", ["Todas"] + list(d_tf.keys()))
-            filtro_status = c_status.selectbox("📌 Status", ["Ativo", "Inativo", "Todos"], index=0)
+            filtro_status = c_status.selectbox("📌 Status", ["Ativo", "Inativo", "Anonimizado", "Todos"], index=0)
 
         if st.session_state.get('aluno_edit_id'):
             id_ed = st.session_state['aluno_edit_id']
@@ -890,8 +931,8 @@ def painel_adm_filial(renderizar_sidebar=True):
                     with st.form("form_edicao_aluno_completo"):
                         c1, c2, c3 = st.columns([2, 1, 1])
                         novo_nome = c1.text_input("Nome Completo", value=al_dados['nome_completo'].strip())
-                        novo_email = c2.text_input("E-mail (Login)", value=al_dados['email'])
-                        novo_tel = c3.text_input("Telefone", value=al_dados['telefone'])
+                        novo_email = c2.text_input("E-mail (Login)", value=al_dados['email'] or "")
+                        novo_tel = c3.text_input("Telefone", value=al_dados['telefone'] or "")
                         
                         c4, c5, c6, c7, c8 = st.columns([1.2, 0.8, 1.1, 1.1, 1.2])
                         lista_faixas = utils.ORDEM_FAIXAS
@@ -901,7 +942,8 @@ def painel_adm_filial(renderizar_sidebar=True):
                         novo_grau = c5.number_input("Graus", min_value=0, max_value=11, value=int(al_dados['graus'] or 0))
                         dt_ult_atual = al_dados.get('data_ultimo_grau') or al_dados.get('data_inicio') or date.today()
                         nova_data_grau = c6.date_input("Data Último Grau", value=dt_ult_atual, max_value=date.today(), format="DD/MM/YYYY")
-                        nova_nasc = c7.date_input("Data Nascimento", value=al_dados['data_nascimento'], format="DD/MM/YYYY")
+                        nasc_padrao = al_dados['data_nascimento'] or date(2000, 1, 1)
+                        nova_nasc = c7.date_input("Data Nascimento", value=nasc_padrao, format="DD/MM/YYYY")
                         
                         turmas_list = list(d_tf.keys())
                         nome_t_atual = [nome for nome, id_t in d_tf.items() if id_t == al_dados['id_turma']]
@@ -921,7 +963,6 @@ def painel_adm_filial(renderizar_sidebar=True):
                                 WHERE id=%s
                             """, (novo_nome, novo_email, novo_tel, nova_faixa, novo_grau_int, nova_data_grau, nova_nasc, d_tf.get(nova_turma), id_ed))
                             
-                            # Se mudou faixa ou grau, cria novo marco; se manteve faixa e grau e só ajustou a data, atualiza o registro existente
                             if nova_faixa != faixa_antiga or novo_grau_int != grau_antigo:
                                 db.executar_query("""
                                     INSERT INTO historico_graduacoes (id_aluno, faixa, grau, data_graduacao, id_professor)
@@ -945,6 +986,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                                         VALUES (%s, %s, %s, %s, %s)
                                     """, (id_ed, nova_faixa, novo_grau_int, nova_data_grau, user['id']))
 
+                            db.registrar_log_lgpd(id_ed, "ATUALIZACAO_CADASTRO", "Dados cadastrais/técnicos atualizados pela gestão.", id_ator=user['id'])
                             st.session_state['aluno_edit_id'] = None
                             st.success("Cadastro atualizado!")
                             time.sleep(0.5)
@@ -1010,6 +1052,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                 ativo_bool = al['status_conta'] == 'Ativo'
                 cor_st_txt = "#4ade80" if ativo_bool else "#f87171"
                 cargo_txt = f" • {al['perfil'].upper()}" if al['perfil'] != 'aluno' else ""
+                lgpd_badge = "✅ LGPD" if al.get('lgpd_aceito') else "⚠️ Sem LGPD"
 
                 with cols_lista[idx % 3]:
                     with st.container(border=True):
@@ -1018,26 +1061,26 @@ def painel_adm_filial(renderizar_sidebar=True):
                             {nome_fmt}
                         </div>
                         <div style="font-size:11px; font-weight:700; color:{cor_st_txt}; margin-bottom:8px;">
-                            ● {al['status_conta']}{cargo_txt}
+                            ● {al['status_conta']}{cargo_txt} • <span style="color:#94A3B8;">{lgpd_badge}</span>
                         </div>
                         """, unsafe_allow_html=True)
 
                         bz, be, bu, bs = st.columns(4)
                         tel_l = ''.join(filter(str.isdigit, str(al['telefone'] or "")))
-                        if tel_l:
+                        if tel_l and not al.get('anonimizado'):
                             bz.link_button("💬", f"https://wa.me/55{tel_l}", help="Chamar no WhatsApp", use_container_width=True)
                         else:
-                            bz.button("—", key=f"no_zap_{al['id']}", disabled=True, help="Sem telefone", use_container_width=True)
+                            bz.button("—", key=f"no_zap_{al['id']}", disabled=True, help="Sem telefone ou anonimizado", use_container_width=True)
                         
-                        if be.button("📝", key=f"btn_ed_{al['id']}", help="Editar cadastro", use_container_width=True):
+                        if be.button("📝", key=f"btn_ed_{al['id']}", disabled=bool(al.get('anonimizado')), help="Editar cadastro", use_container_width=True):
                             st.session_state['aluno_edit_id'] = al['id']
                             st.rerun()
                         
-                        if bu.button("🆙", key=f"btn_up_{al['id']}", help="Alterar cargo", use_container_width=True):
+                        if bu.button("🆙", key=f"btn_up_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alterar cargo", use_container_width=True):
                             st.session_state['promover_cargo_id'] = al['id']
                             st.rerun()
 
-                        if bs.button("🔄", key=f"btn_st_{al['id']}", help="Alternar Ativo/Inativo", use_container_width=True):
+                        if bs.button("🔄", key=f"btn_st_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alternar Ativo/Inativo", use_container_width=True):
                             n_st = "Inativo" if al['status_conta'] == "Ativo" else "Ativo"
                             db.executar_query("UPDATE usuarios SET status_conta=%s WHERE id=%s", (n_st, al['id']))
                             st.rerun()
@@ -1063,29 +1106,36 @@ def painel_adm_filial(renderizar_sidebar=True):
                             """, (al['id'],), fetch=True) or []
 
                             grad_rows = db.executar_query("""
-                                SELECT faixa, grau, data_graduacao 
+                                SELECT id, faixa, grau, data_graduacao 
                                 FROM historico_graduacoes 
                                 WHERE id_aluno=%s 
-                                ORDER BY data_graduacao DESC, id DESC
+                                ORDER BY id DESC
                             """, (al['id'],), fetch=True) or []
 
                             total_aulas = len(pres_rows)
+
+                            grad_unicas = []
+                            vistos_conquista = set()
+                            for g in grad_rows:
+                                dt_g = g.get('data_graduacao')
+                                if not dt_g:
+                                    continue
+                                grau_num = int(g['grau'] or 0)
+                                chave_conquista = (g['faixa'], grau_num)
+                                if chave_conquista in vistos_conquista:
+                                    continue
+                                vistos_conquista.add(chave_conquista)
+                                grad_unicas.append(g)
+
+                            grad_unicas.sort(key=lambda x: (x['data_graduacao'], x['id']), reverse=True)
 
                             marcos_por_data = {}
                             if al.get('data_inicio'):
                                 marcos_por_data.setdefault(al['data_inicio'], []).append("🚀 Início")
 
-                            vistos_marco = set()
-                            for g in reversed(grad_rows):
+                            for g in reversed(grad_unicas):
                                 dt_g = g.get('data_graduacao')
-                                if not dt_g:
-                                    continue
                                 grau_num = int(g['grau'] or 0)
-                                chave_unica = (g['faixa'], grau_num, dt_g)
-                                if chave_unica in vistos_marco:
-                                    continue
-                                vistos_marco.add(chave_unica)
-
                                 if grau_num > 0:
                                     desc_marco = f"🥋 {grau_num}º grau ({g['faixa']})"
                                 else:
@@ -1136,8 +1186,46 @@ def painel_adm_filial(renderizar_sidebar=True):
                                         st.markdown("".join(linhas_html), unsafe_allow_html=True)
                             else:
                                 st.caption("Sem histórico de treinos ou graduações.")
+
+                        if eh_admin and not al.get('anonimizado'):
+                            with st.expander("🔒 Ações LGPD"):
+                                if st.button("📥 Exportar JSON", key=f"exp_adm_{al['id']}", use_container_width=True):
+                                    dados_exp = db.exportar_dados_titular_lgpd(al['id'], id_ator=user['id'])
+                                    if dados_exp:
+                                        st.session_state[f"adm_json_{al['id']}"] = json.dumps(dados_exp, ensure_ascii=False, indent=2)
+                                if st.session_state.get(f"adm_json_{al['id']}"):
+                                    st.download_button(
+                                        "⬇️ Baixar JSON",
+                                        data=st.session_state[f"adm_json_{al['id']}"],
+                                        file_name=f"lgpd_titular_{al['id']}.json",
+                                        mime="application/json",
+                                        key=f"dl_adm_{al['id']}",
+                                        use_container_width=True
+                                    )
+                                if st.button("♻️ Anonimizar Titular", key=f"anon_card_{al['id']}", use_container_width=True):
+                                    if db.anonimizar_usuario_lgpd(al['id'], id_ator=user['id']):
+                                        st.success("Dados anonimizados!")
+                                        time.sleep(0.5)
+                                        st.rerun()
         else:
             st.warning("Nenhum membro encontrado.")
+
+        if eh_admin:
+            st.divider()
+            with st.expander("📜 Registro de Auditoria LGPD (logs_lgpd)"):
+                logs_rows = db.executar_query("""
+                    SELECT l.criado_em, l.acao, l.detalhes, u.nome_completo as titular, l.id_ator
+                    FROM logs_lgpd l
+                    LEFT JOIN usuarios u ON l.id_usuario = u.id
+                    WHERE u.id_filial = %s OR u.id_filial IS NULL
+                    ORDER BY l.criado_em DESC, l.id DESC
+                    LIMIT 50
+                """, (id_filial,), fetch=True) or []
+                if logs_rows:
+                    df_logs = pd.DataFrame([dict(r) for r in logs_rows])
+                    st.dataframe(df_logs, use_container_width=True)
+                else:
+                    st.caption("Nenhum evento LGPD registrado até o momento.")
 
     # =======================================================
     # 7. RANKING "CASCA GROSSA"

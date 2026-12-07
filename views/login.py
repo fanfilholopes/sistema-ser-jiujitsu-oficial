@@ -5,6 +5,8 @@ import utils
 import time
 from datetime import date
 
+VERSAO_TERMO_LGPD = "v1.0"
+
 def mostrar_login():
     # --- LAYOUT: COLUNA CENTRAL LARGA PARA O CADASTRO ---
     col_esq, col_centro, col_dir = st.columns([0.2, 2, 0.2])
@@ -40,7 +42,9 @@ def mostrar_login():
                             
                             if user_res:
                                 user = user_res[0]
-                                if user['status_conta'] == 'Ativo':
+                                if user.get('anonimizado') or user.get('status_conta') == 'Anonimizado':
+                                    st.error("🚫 Esta conta foi anonimizada conforme a LGPD e não pode mais acessar o sistema.")
+                                elif user['status_conta'] == 'Ativo':
                                     st.session_state.logado = True
                                     st.session_state.usuario = dict(user)
                                     st.session_state.sidebar_state = 'expanded'
@@ -72,18 +76,25 @@ def mostrar_login():
                 
                 idade = utils.calcular_idade_ano(nasc)
                 is_kid = idade < 16
+                is_menor = idade < 18
                 with c6:
-                    if is_kid: st.warning(f"👶 Kids ({idade} anos)")
-                    else: st.success(f"🥋 Adulto ({idade} anos)")
+                    if is_kid:
+                        st.warning(f"👶 Kids ({idade} anos)")
+                    elif is_menor:
+                        st.info(f"🧑 Menor de 18 ({idade} anos)")
+                    else:
+                        st.success(f"🥋 Adulto ({idade} anos)")
 
                 c7, c8, c9 = st.columns(3)
                 senha_nova = c7.text_input("Crie uma Senha", type="password")
                 senha_conf = c8.text_input("Confirme a Senha", type="password")
                 
-                nm_resp, tel_resp = None, None
-                if is_kid:
-                    nm_resp = c9.text_input("Nome do Responsável")
-                    tel_resp = st.text_input("WhatsApp do Responsável")
+                nm_resp, tel_resp, cpf_resp = None, None, None
+                if is_menor:
+                    nm_resp = c9.text_input("Nome do Responsável Legal *")
+                    r1, r2 = st.columns(2)
+                    tel_resp = r1.text_input("WhatsApp do Responsável *")
+                    cpf_resp = r2.text_input("CPF do Responsável *")
 
                 st.markdown("---")
                 c10, c11, c12 = st.columns(3)
@@ -98,11 +109,31 @@ def mostrar_login():
                 if graus > 0:
                     dt_ultimo_grau = c14.date_input(f"Data do {graus}º Grau", value=date.today())
 
+                st.markdown("---")
+                st.markdown("##### 🔒 Privacidade e Proteção de Dados (LGPD)")
+                with st.expander("Ler Política de Privacidade e Termo de Consentimento (SER Jiu-Jitsu Team)"):
+                    st.markdown(
+                        """
+                        - **Finalidade:** gestão de cadastro de alunos/professores, controle de presença/check-in, histórico de graduações e competições, rankings internos e avisos da equipe.
+                        - **Menores de idade (Art. 14 da LGPD):** para crianças e adolescentes, o cadastro e o tratamento de dados ocorrem com o consentimento específico e destacado de pelo menos um dos pais ou responsável legal.
+                        - **Seus direitos (Art. 18 da LGPD):** você (ou o responsável) pode solicitar confirmação/acesso, correção de dados, exportação ou anonimização/exclusão diretamente na área do aluno ou junto à administração da filial.
+                        """
+                    )
+                aceite_lgpd = st.checkbox(
+                    f"Li e concordo com a Política de Privacidade e autorizo o tratamento dos dados (Termo {VERSAO_TERMO_LGPD}). *",
+                    value=False
+                )
+
                 if st.button("✅ Solicitar Cadastro", type="primary", use_container_width=True):
-                    if not nome or not email_novo or not senha_nova:
+                    email_limpo = email_novo.strip().lower()
+                    if not nome.strip() or not email_limpo or not senha_nova:
                         st.error("Campos obrigatórios vazios.")
                     elif senha_nova != senha_conf:
                         st.error("As senhas não conferem.")
+                    elif is_menor and (not (nm_resp or "").strip() or not (tel_resp or "").strip() or not (cpf_resp or "").strip()):
+                        st.error("Para menores de 18 anos, informe nome, WhatsApp e CPF do responsável legal.")
+                    elif not aceite_lgpd:
+                        st.error("É necessário aceitar a Política de Privacidade / LGPD para solicitar o cadastro.")
                     else:
                         data_referencia_grau = dt_ultimo_grau if graus > 0 else dt_faixa
                         id_filial = opts_filial.get(filial_selecionada)
@@ -110,14 +141,29 @@ def mostrar_login():
                             """INSERT INTO usuarios 
                             (nome_completo, email, senha, telefone, data_nascimento, faixa, graus, 
                             id_filial, perfil, status_conta, data_inicio, data_ultimo_grau, 
-                            nome_responsavel, telefone_responsavel) 
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'aluno', 'Pendente', %s, %s, %s, %s)""",
-                            (nome, email_novo, senha_nova, zap, nasc, faixa, graus, id_filial, 
-                             dt_inicio, data_referencia_grau, nm_resp, tel_resp)
+                            nome_responsavel, telefone_responsavel, responsavel_cpf,
+                            lgpd_aceito, lgpd_data_aceite, lgpd_versao_termo, anonimizado) 
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'aluno', 'Pendente', %s, %s, %s, %s, %s, TRUE, CURRENT_TIMESTAMP, %s, FALSE)""",
+                            (
+                                nome.strip(), email_limpo, senha_nova, (zap or "").strip() or None, nasc,
+                                faixa, graus, id_filial, dt_inicio, data_referencia_grau,
+                                (nm_resp or "").strip() or None, (tel_resp or "").strip() or None,
+                                (cpf_resp or "").strip() or None, VERSAO_TERMO_LGPD
+                            )
                         )
-                        if res == "ERRO_DUPLICADO": st.error("❌ E-mail já cadastrado.")
+                        if res == "ERRO_DUPLICADO":
+                            st.error("❌ E-mail já cadastrado.")
                         elif res:
-                            st.success("✅ Solicitação enviada!"); time.sleep(2); st.rerun()
+                            novo_user = db.executar_query("SELECT id FROM usuarios WHERE email=%s", (email_limpo,), fetch=True)
+                            if novo_user:
+                                db.registrar_log_lgpd(
+                                    id_usuario=novo_user[0]['id'],
+                                    acao="CADASTRO_E_CONSENTIMENTO_LGPD",
+                                    detalhes=f"Cadastro solicitado com aceite do termo {VERSAO_TERMO_LGPD}. Menor de 18: {is_menor}."
+                                )
+                            st.success("✅ Solicitação enviada!")
+                            time.sleep(2)
+                            st.rerun()
 
         # ===================================================
         # ABA 3: RECUPERAR SENHA (OPÇÃO 2)
@@ -145,7 +191,7 @@ def mostrar_login():
                             else:
                                 # Verifica se o usuário existe com esses dois dados
                                 check = db.executar_query(
-                                    "SELECT id FROM usuarios WHERE email=%s AND data_nascimento=%s",
+                                    "SELECT id FROM usuarios WHERE email=%s AND data_nascimento=%s AND COALESCE(anonimizado, FALSE)=FALSE",
                                     (rec_email, rec_nasc), fetch=True
                                 )
                                 
@@ -156,6 +202,11 @@ def mostrar_login():
                                         (nova_s, check[0]['id'])
                                     )
                                     if sucesso:
+                                        db.registrar_log_lgpd(
+                                            id_usuario=check[0]['id'],
+                                            acao="REDEFINICAO_SENHA",
+                                            detalhes="Senha redefinida via fluxo de recuperação."
+                                        )
                                         st.success("✅ Senha alterada! Agora você já pode entrar.")
                                         time.sleep(2)
                                         st.rerun()

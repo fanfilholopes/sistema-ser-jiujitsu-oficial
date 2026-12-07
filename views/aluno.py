@@ -5,6 +5,7 @@ import pandas as pd
 from datetime import date
 import time
 import locale
+import json
 from core.motores_graduacao import calcular_status_graduacao
 
 def painel_aluno(renderizar_sidebar=True):
@@ -74,6 +75,8 @@ def painel_aluno(renderizar_sidebar=True):
             nome_turma = t['nome']
             detalhes_turma = f"{t['dias']} às {t['horario']}"
 
+    opcoes_menu = ["🏠 Meu Tatame", "🏅 Competições", "🔒 Privacidade (LGPD)"]
+
     # =======================================================
     # --- SIDEBAR E NAVEGAÇÃO ---
     # =======================================================
@@ -92,7 +95,7 @@ def painel_aluno(renderizar_sidebar=True):
         st.sidebar.markdown("### 📌 Menu")
         menu_selecionado = st.sidebar.radio(
             "Navegação", 
-            ["🏠 Meu Tatame", "🏅 Competições"], 
+            opcoes_menu, 
             label_visibility="collapsed"
         )
 
@@ -103,7 +106,7 @@ def painel_aluno(renderizar_sidebar=True):
     else:
         menu_selecionado = st.radio(
             "Navegação do Aluno", 
-            ["🏠 Meu Tatame", "🏅 Competições"], 
+            opcoes_menu, 
             horizontal=True,
             label_visibility="collapsed"
         )
@@ -381,3 +384,75 @@ def painel_aluno(renderizar_sidebar=True):
                 st.write(f"**{m['nome_campeonato']}** - 🏅 {m['medalha']} ({dt_m}) (:{cor}[{m['status']}])")
         else:
             st.caption("Nenhuma conquista registrada ainda.")
+
+    # =======================================================
+    # ABA: PRIVACIDADE (LGPD)
+    # =======================================================
+    elif menu_selecionado == "🔒 Privacidade (LGPD)":
+        st.markdown("### 🔒 Privacidade e Direitos do Titular (LGPD)")
+        st.caption("Gerencie seu consentimento, exporte seus dados ou solicite a exclusão/anonimização da conta conforme a Lei nº 13.709/2018.")
+
+        with st.container(border=True):
+            st.markdown("#### 📋 Consentimento e Responsável Legal")
+            aceito = bool(user.get('lgpd_aceito'))
+            versao = user.get('lgpd_versao_termo') or "v1.0"
+            dt_aceite = user.get('lgpd_data_aceite')
+            dt_aceite_str = dt_aceite.strftime('%d/%m/%Y %H:%M') if hasattr(dt_aceite, 'strftime') else str(dt_aceite or "Não registada")
+
+            if aceito:
+                st.success(f"✅ Consentimento ativo — Termo **{versao}** ({dt_aceite_str}).")
+            else:
+                st.warning("⚠️ Consentimento ainda não registado nesta conta.")
+                if st.button("✅ Aceitar Política de Privacidade / LGPD agora", type="primary"):
+                    if db.registrar_consentimento_lgpd(user['id'], versao_termo=versao):
+                        st.success("Consentimento registado com sucesso!")
+                        time.sleep(1)
+                        st.rerun()
+
+            if user.get('nome_responsavel') or user.get('telefone_responsavel') or user.get('responsavel_cpf'):
+                st.markdown("---")
+                st.markdown("**Responsável Legal Vinculado:**")
+                st.write(f"- **Nome:** {user.get('nome_responsavel') or '-'}")
+                st.write(f"- **WhatsApp:** {user.get('telefone_responsavel') or '-'}")
+                st.write(f"- **CPF:** {user.get('responsavel_cpf') or '-'}")
+
+        st.divider()
+
+        c_exp, c_exc = st.columns(2)
+
+        with c_exp:
+            with st.container(border=True):
+                st.markdown("#### 📥 Exportar Meus Dados (Art. 18)")
+                st.caption("Baixe um ficheiro JSON com seus dados cadastrais, check-ins, graduações e competições.")
+                if st.button("🔄 Gerar Pacote de Dados", use_container_width=True):
+                    pacote = db.exportar_dados_titular_lgpd(user['id'])
+                    if pacote:
+                        st.session_state[f"pacote_lgpd_{user['id']}"] = json.dumps(pacote, ensure_ascii=False, indent=2)
+                        st.success("Pacote preparado para download!")
+
+                json_pronto = st.session_state.get(f"pacote_lgpd_{user['id']}")
+                if json_pronto:
+                    st.download_button(
+                        label="⬇️ Baixar JSON dos Meus Dados",
+                        data=json_pronto,
+                        file_name=f"dados_lgpd_usuario_{user['id']}_{date.today().isoformat()}.json",
+                        mime="application/json",
+                        use_container_width=True
+                    )
+
+        with c_exc:
+            with st.container(border=True):
+                st.markdown("#### 🗑️ Solicitar Exclusão / Anonimização")
+                st.caption("Solicite a revogação de consentimento e anonimização dos seus dados pessoais junto à administração.")
+                if user.get('solicitacao_exclusao'):
+                    dt_sol = user.get('data_solicitacao_exclusao')
+                    dt_sol_str = dt_sol.strftime('%d/%m/%Y %H:%M') if hasattr(dt_sol, 'strftime') else str(dt_sol or "")
+                    st.info(f"📩 Solicitação já registada em **{dt_sol_str}**. A administração da filial irá processar seu pedido.")
+                else:
+                    with st.form("form_solicitacao_exclusao_lgpd"):
+                        motivo_exc = st.text_area("Motivo (opcional)", placeholder="Ex.: Encerramento dos treinos ou revogação de consentimento.")
+                        if st.form_submit_button("Registrar Solicitação", type="secondary", use_container_width=True):
+                            if db.solicitar_exclusao_lgpd(user['id'], motivo=motivo_exc):
+                                st.success("Solicitação registada! A equipe administrativa será notificada.")
+                                time.sleep(1)
+                                st.rerun()[cite: 6, 8]
