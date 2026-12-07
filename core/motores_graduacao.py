@@ -95,45 +95,38 @@ def _calcular_progresso_kids(aluno, presencas_no_periodo):
 
     aulas_ok = presencas_no_periodo >= meta_aulas_grau
     
-    # Limite de Graus
+    # Limite de Graus para indicação de faixa (5º grau no ciclo kids)
     limite_graus = 5 if faixa in ['Branca', 'Cinza/Branca'] else 11
     is_apto_faixa = (graus >= limite_graus)
 
-    if is_apto_faixa:
-        data_base_tempo = data_inicio
-    else:
-        data_base_tempo = data_ultimo_grau or data_inicio
-
-    delta_tempo = date.today() - data_base_tempo
-    dias_passados = delta_tempo.days
+    # Tempo de carência da faixa conta a partir do início/última troca de faixa
+    data_base_cor = data_inicio
+    dias_passados_cor = (date.today() - data_base_cor).days
     dias_necessarios_cor = meses_carencia_cor * 30
 
-    tempo_cor_ok = True
-    idade_ok = True
-    if is_apto_faixa:
-        tempo_cor_ok = dias_passados >= dias_necessarios_cor
-        idade_ok = idade_atleta >= trava_idade
+    tempo_cor_ok = dias_passados_cor >= dias_necessarios_cor
+    idade_ok = idade_atleta >= trava_idade
 
-    # CORREÇÃO: Se atingiu o limite de graus, ignora a contagem de aulas para o exame.
-    status_apto = aulas_ok if not is_apto_faixa else (tempo_cor_ok and idade_ok)
-    
-    if status_apto:
-        if not is_apto_faixa:
-            if graus >= 4:
-                msg = f"Apto p/ {graus + 1}º Grau (Colorido)"
-            else:
-                msg = f"Apto p/ {graus + 1}º Grau"
-        else:
-            msg = "🏆 Pronto p/ Exame"
+    # Para liberar indicação de faixa, exige também ter completado as 8 aulas no grau atual
+    if is_apto_faixa:
+        status_apto = aulas_ok and tempo_cor_ok and idade_ok
     else:
-        # Se NÃO está no limite de graus, cobra aulas normalmente
-        if not is_apto_faixa and not aulas_ok:
+        status_apto = aulas_ok
+
+    if status_apto:
+        if is_apto_faixa:
+            msg = "🏆 Pronto p/ Exame"
+        elif graus >= 4:
+            msg = f"Apto p/ {graus + 1}º Grau (Colorido)"
+        else:
+            msg = f"Apto p/ {graus + 1}º Grau"
+    else:
+        if not aulas_ok:
             msg = f"Faltam {int(meta_aulas_grau - presencas_no_periodo)} aulas"
-        # Se JÁ ESTÁ no limite de graus, avisa o que está travando o exame (idade ou tempo)
         elif is_apto_faixa and not idade_ok:
             msg = f"Mínimo {trava_idade} anos"
         elif is_apto_faixa and not tempo_cor_ok:
-            restante_dias = dias_necessarios_cor - dias_passados
+            restante_dias = dias_necessarios_cor - dias_passados_cor
             if restante_dias > 30:
                 msg = f"Aguarde carência (aprox. {(restante_dias // 30) + 1} meses)"
             else:

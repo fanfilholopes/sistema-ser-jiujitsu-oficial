@@ -53,55 +53,59 @@ def executar_query(query, params=None, fetch=False):
 # --- FUNÇÕES ESPECIALIZADAS EM GRADUAÇÃO (RESETS) ---
 # =======================================================
 
-def registrar_grau_direto(id_aluno, id_professor=None):
+def registrar_grau_direto(id_aluno, id_professor=None, data_grau=None):
     """
-    Executa o Reset Automático de Grau:
+    Executa o Reset Automático de Grau (com suporte a data retroativa):
     1. Sobe +1 na contagem de graus do aluno.
-    2. Atualiza a data_ultimo_grau para 'Hoje' (Zera o cronômetro de aulas).
-    3. Salva no histórico de graduações.
+    2. Atualiza a data_ultimo_grau para a data informada (ou hoje, por padrão).
+    3. Salva no histórico de graduações com a mesma data.
     """
+    data_ref = data_grau or date.today()
+
     # Busca dados atuais para o histórico
     aluno = executar_query("SELECT faixa, graus FROM usuarios WHERE id=%s", (id_aluno,), fetch=True)
     if aluno:
         faixa_atual = aluno[0]['faixa']
-        novo_grau = aluno[0]['graus'] + 1
+        novo_grau = (aluno[0]['graus'] or 0) + 1
         
         # 1 e 2. Atualiza Usuário
-        sql_user = "UPDATE usuarios SET graus = %s, data_ultimo_grau = CURRENT_DATE WHERE id = %s"
-        executar_query(sql_user, (novo_grau, id_aluno))
+        sql_user = "UPDATE usuarios SET graus = %s, data_ultimo_grau = %s WHERE id = %s"
+        executar_query(sql_user, (novo_grau, data_ref, id_aluno))
         
         # 3. Salva Histórico
         sql_hist = """
             INSERT INTO historico_graduacoes (id_aluno, faixa, grau, data_graduacao, id_professor) 
-            VALUES (%s, %s, %s, CURRENT_DATE, %s)
+            VALUES (%s, %s, %s, %s, %s)
         """
-        executar_query(sql_hist, (id_aluno, faixa_atual, novo_grau, id_professor))
+        executar_query(sql_hist, (id_aluno, faixa_atual, novo_grau, data_ref, id_professor))
         return True
     return False
 
-def registrar_nova_faixa(id_aluno, nova_faixa, manter_graus=False, id_professor=None):
+def registrar_nova_faixa(id_aluno, nova_faixa, manter_graus=False, id_professor=None, data_faixa=None):
     """
     Executa a Troca de Cor (Reset de Faixa):
     1. Muda a cor da faixa.
     2. Zera os graus (salvo se manter_graus=True por mérito competitivo).
-    3. Atualiza data_ultimo_grau para 'Hoje'.
+    3. Atualiza data_ultimo_grau para a data informada (ou hoje).
     4. Salva no histórico.
     """
+    data_ref = data_faixa or date.today()
+
     graus_finais = 0
     if manter_graus:
         res = executar_query("SELECT graus FROM usuarios WHERE id=%s", (id_aluno,), fetch=True)
         graus_finais = res[0]['graus'] if res else 0
 
     # Atualiza Usuário
-    sql_user = "UPDATE usuarios SET faixa = %s, graus = %s, data_ultimo_grau = CURRENT_DATE WHERE id = %s"
-    executar_query(sql_user, (nova_faixa, graus_finais, id_aluno))
+    sql_user = "UPDATE usuarios SET faixa = %s, graus = %s, data_ultimo_grau = %s WHERE id = %s"
+    executar_query(sql_user, (nova_faixa, graus_finais, data_ref, id_aluno))
     
     # Salva Histórico
     sql_hist = """
         INSERT INTO historico_graduacoes (id_aluno, faixa, grau, data_graduacao, id_professor) 
-        VALUES (%s, %s, %s, CURRENT_DATE, %s)
+        VALUES (%s, %s, %s, %s, %s)
     """
-    executar_query(sql_hist, (id_aluno, nova_faixa, graus_finais, id_professor))
+    executar_query(sql_hist, (id_aluno, nova_faixa, graus_finais, data_ref, id_professor))
     return True
 
 # --- SETUP INICIAL ---

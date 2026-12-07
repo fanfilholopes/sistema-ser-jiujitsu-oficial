@@ -1,4 +1,5 @@
 import streamlit as st
+from streamlit_option_menu import option_menu
 import database as db
 import utils
 import pandas as pd
@@ -68,165 +69,210 @@ def painel_adm_filial(renderizar_sidebar=True):
         st.sidebar.caption(f"🛡️ {utils.CARGOS.get(perfil, perfil).upper()}")
         st.sidebar.markdown("---")
         
-        menu_selecionado = st.sidebar.radio(
-            "Navegação", 
-            ["📊 Painel", "✅ Chamada", "🏆 Rankings", "🎓 Graduações", "📅 Turmas", "👥 Alunos"], 
-            label_visibility="collapsed"
-        )
+        with st.sidebar:
+            menu_selecionado = option_menu(
+                menu_title=None, 
+                options=["Painel", "Chamada", "Rankings", "Graduações", "Turmas", "Alunos"],
+                icons=["bar-chart-fill", "check-square-fill", "trophy-fill", "mortarboard-fill", "calendar-week-fill", "people-fill"],
+                menu_icon="cast", 
+                default_index=0,
+                styles={
+                    "container": {"padding": "0!important", "background-color": "transparent"},
+                    "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
+                    "nav-link": {"font-size": "15px", "text-align": "left", "margin":"0px", "--hover-color": "#262730"},
+                    "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
+                }
+            )
         st.sidebar.markdown("---")
         
         if st.sidebar.button("Sair", use_container_width=True):
             st.session_state.logado = False
             st.rerun()
     else:
-        menu_selecionado = st.radio(
-            "Navegação da Filial", 
-            ["📊 Painel", "✅ Chamada", "🏆 Rankings", "🎓 Graduações", "📅 Turmas", "👥 Alunos"], 
-            horizontal=True,
-            label_visibility="collapsed"
+        menu_selecionado = option_menu(
+            menu_title=None, 
+            options=["Painel", "Chamada", "Rankings", "Graduações", "Turmas", "Alunos"],
+            icons=["bar-chart-fill", "check-square-fill", "trophy-fill", "mortarboard-fill", "calendar-week-fill", "people-fill"],
+            menu_icon="cast", 
+            default_index=0,
+            orientation="horizontal",
+            styles={
+                "container": {"padding": "0!important", "background-color": "transparent"},
+                "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
+                "nav-link": {"font-size": "15px", "text-align": "center", "margin":"0px", "--hover-color": "#262730"},
+                "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
+            }
         )
         st.divider()
 
     # =======================================================
-    # 1. DASHBOARD (PAINEL DE CONTROLE)
+    # 1. DASHBOARD (PAINEL DE CONTROLE REPAGINADO)
     # =======================================================
-    if menu_selecionado == "📊 Painel":
-        # --- MURAL DE AVISOS ---
+    if menu_selecionado == "Painel":
+        
+        # --- AVISOS IMPORTANTES (ALERTA NO TOPO) ---
         avisos = db.executar_query("""
-            SELECT titulo, mensagem, data_postagem FROM avisos 
+            SELECT titulo, mensagem FROM avisos 
             WHERE ativo=TRUE AND publico_alvo IN ('Todos', 'Admins Filiais', 'Professores') 
-            ORDER BY id DESC LIMIT 3
+            ORDER BY id DESC LIMIT 1
         """, fetch=True)
         if avisos:
-            with st.expander("📢 Mural de Avisos", expanded=True):
-                for av in avisos:
-                    st.info(f"{av['titulo']} ({av['data_postagem'].strftime('%d/%m')})\n\n{av['mensagem']}")
+            st.markdown(f"""
+            <div style="background-color: #3b0704; border-left: 5px solid #E50914; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                <h4 style="margin-top: 0; color: #ffcccc;">📢 {avisos[0]['titulo']}</h4>
+                <p style="margin-bottom: 0; font-size: 14px;">{avisos[0]['mensagem']}</p>
+            </div>
+            """, unsafe_allow_html=True)
         
-        # --- MÉTRICAS RÁPIDAS ---
+        # --- MÉTRICAS GLOBAIS (CARDS CUSTOMIZADOS HTML) ---
         dados_status = db.executar_query("SELECT status_conta, COUNT(*) FROM usuarios WHERE id_filial=%s AND perfil IN ('aluno', 'monitor') GROUP BY status_conta", (id_filial,), fetch=True)
         mapa = {s: q for s, q in dados_status} if dados_status else {}
         qtd_pendentes = mapa.get('Pendente', 0)
         
         treinos_hoje = db.executar_query("SELECT COUNT(*) FROM checkins WHERE data_aula=CURRENT_DATE AND id_filial=%s AND validado=TRUE", (id_filial,), fetch=True)[0][0]
         
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("✅ Ativos", mapa.get('Ativo', 0))
-        c2.metric("🚫 Inativos", mapa.get('Inativo', 0))
-        c3.metric("⏳ Pendentes", qtd_pendentes, delta="Aprovar" if qtd_pendentes > 0 else None, delta_color="inverse")
-        c4.metric("🥋 No Tatame Hoje", treinos_hoje)
-        st.divider()
+        html_cards = f"""
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 20px;">
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 20px; border-radius: 12px; border-top: 4px solid #00C851; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+                <p style="margin: 0; color: #888; font-size: 13px; font-weight: bold; text-transform: uppercase;">✅ Ativos</p>
+                <h2 style="margin: 5px 0 0 0; color: white;">{mapa.get('Ativo', 0)}</h2>
+            </div>
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 20px; border-radius: 12px; border-top: 4px solid #ff4444; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+                <p style="margin: 0; color: #888; font-size: 13px; font-weight: bold; text-transform: uppercase;">🚫 Inativos</p>
+                <h2 style="margin: 5px 0 0 0; color: white;">{mapa.get('Inativo', 0)}</h2>
+            </div>
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 20px; border-radius: 12px; border-top: 4px solid #ffbb33; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+                <p style="margin: 0; color: #888; font-size: 13px; font-weight: bold; text-transform: uppercase;">⏳ Pendentes</p>
+                <h2 style="margin: 5px 0 0 0; color: white;">{qtd_pendentes}</h2>
+            </div>
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 20px; border-radius: 12px; border-top: 4px solid #33b5e5; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+                <p style="margin: 0; color: #888; font-size: 13px; font-weight: bold; text-transform: uppercase;">🥋 Tatame Hoje</p>
+                <h2 style="margin: 5px 0 0 0; color: white;">{treinos_hoje}</h2>
+            </div>
+        </div>
+        """
+        st.markdown(html_cards, unsafe_allow_html=True)
 
         # --- SEÇÃO DE APROVAÇÃO DE NOVOS ALUNOS ---
         if qtd_pendentes > 0:
             st.warning(f"🔔 Existem {qtd_pendentes} novos cadastros aguardando aprovação!")
-            novos = db.executar_query("""
-                SELECT id, nome_completo, faixa, graus, telefone, data_nascimento 
-                FROM usuarios WHERE id_filial=%s AND status_conta='Pendente'
-            """, (id_filial,), fetch=True)
-            
+            novos = db.executar_query("SELECT id, nome_completo, faixa, graus, telefone, data_nascimento FROM usuarios WHERE id_filial=%s AND status_conta='Pendente'", (id_filial,), fetch=True)
             cols_new = st.columns(3)
             for i, novo in enumerate(novos):
                 with cols_new[i % 3]:
                     with st.container(border=True):
                         idade_n = utils.calcular_idade_ano(novo['data_nascimento'])
-                        st.markdown(f"{novo['nome_completo'].strip()}")
-                        st.caption(f"{novo['faixa']} ({novo['graus']}º G) | 🎂 {idade_n} anos")
+                        st.markdown(f"**{novo['nome_completo'].strip()}**")
+                        st.caption(f"🥋 {novo['faixa']} ({novo['graus']}º G) | 🎂 {idade_n} anos")
                         
                         b_aprov, b_recus = st.columns(2)
                         if b_aprov.button("✅ Aprovar", key=f"acp_p_{novo['id']}", use_container_width=True, type="primary"):
                             db.executar_query("UPDATE usuarios SET status_conta='Ativo' WHERE id=%s", (novo['id'],))
                             db.registrar_nova_faixa(novo['id'], novo['faixa'], manter_graus=True)
                             st.rerun()
-                            
                         if b_recus.button("❌ Recusar", key=f"rcs_p_{novo['id']}", use_container_width=True):
                             db.executar_query("DELETE FROM usuarios WHERE id=%s", (novo['id'],))
                             st.rerun()
             st.divider()
 
-        # --- BLOCO INTERMEDIÁRIO: EVASÃO E ANIVERSARIANTES ---
+        # --- BLOCO INTERMEDIÁRIO: GRÁFICO DE FAIXAS E ANIVERSARIANTES ---
         col_esq, col_dir = st.columns([1.2, 1])
 
         with col_esq:
-            st.subheader("⚠️ Alerta de Evasão (+21 dias)")
-            sql_evasao = """
-                SELECT u.id, u.nome_completo, u.telefone, u.faixa, MAX(c.data_aula) as ultimo_treino
-                FROM usuarios u 
-                LEFT JOIN checkins c ON u.id = c.id_aluno
-                WHERE u.id_filial=%s AND u.status_conta='Ativo' AND u.perfil='aluno'
-                GROUP BY u.id, u.nome_completo, u.telefone, u.faixa
-                HAVING MAX(c.data_aula) < CURRENT_DATE - INTERVAL '21 days' 
-                   OR MAX(c.data_aula) IS NULL
-                ORDER BY ultimo_treino ASC NULLS FIRST
-            """
-            sumidos = db.executar_query(sql_evasao, (id_filial,), fetch=True)
+            st.markdown("#### 📊 Distribuição de Faixas")
+            dados_f = db.executar_query("SELECT faixa, COUNT(*) as qtd FROM usuarios WHERE id_filial=%s AND status_conta='Ativo' AND perfil='aluno' GROUP BY faixa", (id_filial,), fetch=True)
             
-            if sumidos:
-                for s in sumidos:
-                    with st.container(border=True):
-                        c_n, c_z, c_i = st.columns([2, 1, 1])
-                        ult_t = s['ultimo_treino'].strftime('%d/%m/%Y') if s['ultimo_treino'] else "Nunca treinou"
-                        dias_s = (date.today() - s['ultimo_treino']).days if s['ultimo_treino'] else "∞"
-                        c_n.markdown(f"{s['nome_completo'].strip()}") 
-                        c_n.caption(f"Último: {ult_t} ({dias_s} dias)")
-                        
-                        tel_s = ''.join(filter(str.isdigit, str(s['telefone'] or "")))
-                        msg_s = f"Olá {s['nome_completo'].strip()}, sentimos sua falta na SER Jiu-Jitsu!"
-                        c_z.link_button("💬", f"https://wa.me/55{tel_s}?text={msg_s}", use_container_width=True, help="Enviar mensagem")
-                        if c_i.button("🚫", key=f"ina_p_{s['id']}", use_container_width=True, help="Inativar aluno"):
-                            db.executar_query("UPDATE usuarios SET status_conta='Inativo' WHERE id=%s", (s['id'],))
-                            st.rerun()
+            if dados_f:
+                df_f = pd.DataFrame(dados_f, columns=['Faixa', 'Qtd'])
+                c_map = {
+                    'Branca': '#F0F0F0', 'Cinza/Branca': '#D3D3D3', 'Cinza': '#A9A9A9', 'Cinza/Preta': '#696969',
+                    'Amarela/Branca': '#FFF7A1', 'Amarela': '#FFD700', 'Amarela/Preta': '#DAA520',
+                    'Laranja/Branca': '#FFCBA4', 'Laranja': '#FF8C00', 'Laranja/Preta': '#CC7000',
+                    'Verde/Branca': '#98FB98', 'Verde': '#228B22', 'Verde/Preta': '#006400',
+                    'Azul': '#4169E1', 'Roxa': '#3B0A59', 'Marrom': '#8B4513', 'Preta': '#111111'
+                }
+                fig = px.pie(df_f, values='Qtd', names='Faixa', hole=0.5, color='Faixa', color_discrete_map=c_map)
+                fig.update_layout(
+                    margin=dict(t=20, b=20, l=0, r=0), 
+                    height=320, 
+                    paper_bgcolor='rgba(0,0,0,0)', 
+                    plot_bgcolor='rgba(0,0,0,0)',
+                    font=dict(color='#A0A0A0')
+                )
+                st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
             else:
-                st.success("Nenhum aluno em risco de evasão.")
+                st.caption("Sem dados de faixas cadastrados.")
 
         with col_dir:
-            st.subheader("🎂 Aniversariantes do Mês")
+            st.markdown("#### 🎂 Aniversariantes")
             sql_n = """
                 SELECT nome_completo, data_nascimento, telefone, EXTRACT(DAY FROM data_nascimento) as dia
                 FROM usuarios WHERE id_filial=%s AND status_conta='Ativo'
                 AND EXTRACT(MONTH FROM data_nascimento) = EXTRACT(MONTH FROM CURRENT_DATE) ORDER BY dia
             """
             aniversariantes = db.executar_query(sql_n, (id_filial,), fetch=True)
+            
             if aniversariantes:
                 hoje_d = date.today().day
                 for n in aniversariantes:
                     eh_h = int(n['dia']) == hoje_d
+                    destaque = "background-color: #3b0704; border-color: #E50914;" if eh_h else ""
+                    icone = "🎉 HOJE" if eh_h else f"Dia {int(n['dia']):02d}"
+                    
                     with st.container(border=True):
-                        st.markdown(f"{'🎉 HOJE | ' if eh_h else ''}{int(n['dia']):02d} - {n['nome_completo'].strip()}")
+                        if eh_h: st.markdown(f"<div style='{destaque} padding: 10px; border-radius: 8px;'>", unsafe_allow_html=True)
+                        
+                        st.markdown(f"**{icone}** - {n['nome_completo'].strip()}")
                         if eh_h:
                             t_n = ''.join(filter(str.isdigit, str(n['telefone'] or "")))
-                            st.link_button("🥳 Dar Parabéns", f"https://wa.me/55{t_n}?text=Parabéns!", type="primary", use_container_width=True)
+                            st.link_button("🥳 Enviar Parabéns", f"https://wa.me/55{t_n}?text=Parabéns!", type="primary", use_container_width=True)
+                        
+                        if eh_h: st.markdown("</div>", unsafe_allow_html=True)
             else:
                 st.caption("Sem aniversários este mês.")
 
         st.divider()
 
-        # --- BLOCO INFERIOR: GRÁFICO DE DISTRIBUIÇÃO ---
-        st.subheader("📊 Distribuição de Alunos por Faixa")
-        dados_f = db.executar_query("""
-            SELECT faixa, COUNT(*) as qtd FROM usuarios 
-            WHERE id_filial=%s AND status_conta='Ativo' AND perfil='aluno' GROUP BY faixa
-        """, (id_filial,), fetch=True)
+        # --- BLOCO INFERIOR: ALERTA DE EVASÃO ---
+        st.markdown("#### ⚠️ Alerta de Evasão")
+        sql_evasao = """
+            SELECT u.id, u.nome_completo, u.telefone, u.faixa, MAX(c.data_aula) as ultimo_treino
+            FROM usuarios u 
+            LEFT JOIN checkins c ON u.id = c.id_aluno
+            WHERE u.id_filial=%s AND u.status_conta='Ativo' AND u.perfil='aluno'
+            GROUP BY u.id, u.nome_completo, u.telefone, u.faixa
+            HAVING MAX(c.data_aula) < CURRENT_DATE - INTERVAL '21 days' OR MAX(c.data_aula) IS NULL
+            ORDER BY ultimo_treino ASC NULLS FIRST LIMIT 8
+        """
+        sumidos = db.executar_query(sql_evasao, (id_filial,), fetch=True)
         
-        if dados_f:
-            df_f = pd.DataFrame(dados_f, columns=['Faixa', 'Qtd'])
-            c_map = {
-                'Branca': '#FFFFFF', 'Cinza/Branca': '#E0E0E0', 'Cinza': '#808080', 'Cinza/Preta': '#4F4F4F',
-                'Amarela/Branca': '#FFFACD', 'Amarela': '#FFFF00', 'Amarela/Preta': '#BDB76B',
-                'Laranja/Branca': '#FFDAB9', 'Laranja': '#FFA500', 'Laranja/Preta': '#FF8C00',
-                'Verde/Branca': '#90EE90', 'Verde': '#008000', 'Verde/Preta': '#006400',
-                'Azul': '#0000FF', 'Roxa': '#8A2BE2', 'Marrom': '#8B4513', 'Preta': '#000000'
-            }
-            fig = px.pie(df_f, values='Qtd', names='Faixa', hole=0.4, color='Faixa', color_discrete_map=c_map)
-            fig.update_layout(margin=dict(t=0, b=0, l=0, r=0), height=350)
-            
-            c_g1, c_g2, c_g3 = st.columns([1, 2, 1])
-            with c_g2:
-                st.plotly_chart(fig, use_container_width=True)
+        if sumidos:
+            cols_evasao = st.columns(2)
+            for idx, s in enumerate(sumidos):
+                with cols_evasao[idx % 2]:
+                    dias_s = (date.today() - s['ultimo_treino']).days if s['ultimo_treino'] else "∞"
+                    cor_alerta = "red" if type(dias_s) == str or dias_s > 60 else "orange"
+                    
+                    with st.container(border=True):
+                        c_n, c_z, c_i = st.columns([2.5, 1.2, 1.2], vertical_alignment="center")
+                        c_n.markdown(f"**{s['nome_completo'].strip()}**<br><span style='color:{cor_alerta}; font-size:12px;'>Ausente há {dias_s} dias</span>", unsafe_allow_html=True)
+                        
+                        tel_s = ''.join(filter(str.isdigit, str(s['telefone'] or "")))
+                        msg_s = f"Fala {s['nome_completo'].strip()}! Sentimos sua falta nos treinos da SER Jiu-Jitsu. Quando você volta pro tatame?"
+                        c_z.link_button("💬 Cobrar", f"https://wa.me/55{tel_s}?text={msg_s}", use_container_width=True)
+                        
+                        if c_i.button("🚫 Inativar", key=f"ina_dash_{s['id']}", type="secondary", use_container_width=True):
+                            db.executar_query("UPDATE usuarios SET status_conta='Inativo' WHERE id=%s", (s['id'],))
+                            st.toast(f"{s['nome_completo'].strip()} foi inativado.")
+                            time.sleep(0.5)
+                            st.rerun()
+        else:
+            st.success("Equipe engajada! Nenhum aluno com risco de evasão alto.")
 
     # =======================================================
     # 2. CHAMADA
     # =======================================================
-    elif menu_selecionado == "✅ Chamada":
+    elif menu_selecionado == "Chamada":
         st.title("✅ Controle de Presença")
 
         sql_checkins = """
@@ -282,32 +328,35 @@ def painel_adm_filial(renderizar_sidebar=True):
         with col_manual:
             if id_t_filtro:
                 st.subheader(f"📋 Chamada Manual ({data_br})")
-                
+                st.caption("👆 Toque no card do aluno para confirmar ou remover a presença instantaneamente.")
+
                 alunos_turma = db.executar_query("SELECT id, nome_completo FROM usuarios WHERE id_turma=%s AND status_conta='Ativo' ORDER BY nome_completo", (id_t_filtro,), fetch=True)
                 ids_presentes = [x[0] for x in db.executar_query("""
                     SELECT id_aluno FROM presencas 
                     WHERE data_presenca=%s AND id_aluno IN (SELECT id FROM usuarios WHERE id_turma=%s)
                 """, (data_aula, id_t_filtro), fetch=True)]
 
-                with st.form("form_chamada_final"):
+                if alunos_turma:
                     cols_al = st.columns(2)
-                    novos_marcados = []
                     for idx, al in enumerate(alunos_turma):
                         is_p = al['id'] in ids_presentes
-                        if cols_al[idx % 2].checkbox(al['nome_completo'].strip(), value=is_p, key=f"f_man_{al['id']}"):
-                            novos_marcados.append(al['id'])
-                    
-                    if st.form_submit_button("💾 Salvar Chamada Oficial", type="primary", use_container_width=True):
-                        db.executar_query("DELETE FROM presencas WHERE data_presenca=%s AND id_aluno IN (SELECT id FROM usuarios WHERE id_turma=%s)", (data_aula, id_t_filtro))
-                        db.executar_query("DELETE FROM checkins WHERE data_aula=%s AND id_turma=%s", (data_aula, id_t_filtro))
-                        
-                        for uid in novos_marcados:
-                            db.executar_query("INSERT INTO presencas (id_aluno, data_presenca, metodo) VALUES (%s, %s, 'Manual')", (uid, data_aula))
-                            db.executar_query("INSERT INTO checkins (id_aluno, id_turma, id_filial, data_aula, validado) VALUES (%s, %s, %s, %s, TRUE)", (uid, id_t_filtro, id_filial, data_aula))
-                        st.success("Chamada salva!"); time.sleep(0.5); st.rerun()
+                        cor_icone = "✅" if is_p else "⬜"
+                        tipo_botao = "primary" if is_p else "secondary"
+
+                        with cols_al[idx % 2]:
+                            if st.button(f"{cor_icone} {al['nome_completo'].strip()}", key=f"tap_man_{al['id']}", type=tipo_botao, use_container_width=True):
+                                if is_p:
+                                    db.executar_query("DELETE FROM presencas WHERE data_presenca=%s AND id_aluno=%s", (data_aula, al['id']))
+                                    db.executar_query("DELETE FROM checkins WHERE data_aula=%s AND id_aluno=%s AND id_turma=%s", (data_aula, al['id'], id_t_filtro))
+                                else:
+                                    db.executar_query("INSERT INTO presencas (id_aluno, data_presenca, metodo) VALUES (%s, %s, 'Manual')", (al['id'], data_aula))
+                                    db.executar_query("INSERT INTO checkins (id_aluno, id_turma, id_filial, data_aula, validado) VALUES (%s, %s, %s, %s, TRUE)", (al['id'], id_t_filtro, id_filial, data_aula))
+                                st.rerun()
+                else:
+                    st.caption("Nenhum aluno matriculado nesta turma.")
             else:
                 st.info("👈 Selecione uma turma para realizar a chamada manual.")
-
+                                
         if id_t_filtro:
             st.write("")
             st.divider()
@@ -328,7 +377,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                     'Branca': ('#FFFFFF', '#000000'), 'Cinza': ('#808080', '#FFFFFF'),
                     'Amarela': ('#FFFF00', '#000000'), 'Laranja': ('#FFA500', '#000000'),
                     'Verde': ('#008000', '#FFFFFF'), 'Azul': ('#0000FF', '#FFFFFF'),
-                    'Roxa': ('#8A2BE2', '#FFFFFF'), 'Marrom': ('#8B4513', '#FFFFFF'),
+                    'Roxa': ('#3B0A59', '#FFFFFF'), 'Marrom': ('#8B4513', '#FFFFFF'),
                     'Preta': ('#000000', '#FFFFFF')
                 }
                 html_badges = '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;align-items:center;width:100%;">'
@@ -341,13 +390,59 @@ def painel_adm_filial(renderizar_sidebar=True):
                 st.caption("Nenhum aluno confirmado nesta turma.")
 
     # =======================================================
-    # 4. GRADUAÇÕES (FLUXO KANBAN COMPLETO)
+    # 4. GRADUAÇÕES (LAYOUT LIMPO, COR POR GRAU E DATA RETROATIVA)
     # =======================================================
-    elif menu_selecionado == "🎓 Graduações":
+    elif menu_selecionado == "Graduações":
         st.title("🎓 Gestão de Graduações")
-        
+
+        ALUNOS_TREINO_ADULTO = {
+            "emmanuel lucas feitosa gonçalves",
+            "davi cavalcante rolim"
+        }
+
+        CORES_FAIXA_BADGE = {
+            'Branca': ('#F5F5F5', '#111111'),
+            'Cinza/Branca': ('#D3D3D3', '#111111'), 'Cinza': ('#8E8E93', '#FFFFFF'), 'Cinza/Preta': ('#48484A', '#FFFFFF'),
+            'Amarela/Branca': ('#FFF3A1', '#111111'), 'Amarela': ('#FFD60A', '#111111'), 'Amarela/Preta': ('#B59410', '#FFFFFF'),
+            'Laranja/Branca': ('#FFC896', '#111111'), 'Laranja': ('#FF9500', '#111111'), 'Laranja/Preta': ('#B36200', '#FFFFFF'),
+            'Verde/Branca': ('#A3E4A1', '#111111'), 'Verde': ('#28A745', '#FFFFFF'), 'Verde/Preta': ('#155724', '#FFFFFF'),
+            'Azul': ('#0056D2', '#FFFFFF'),
+            'Roxa': ('#3B0A59', '#FFFFFF'),
+            'Marrom': ('#6E3B1E', '#FFFFFF'),
+            'Preta': ('#141414', '#FFFFFF'),
+        }
+
+        def render_badge_faixa(faixa, graus):
+            bg, txt = CORES_FAIXA_BADGE.get(faixa, ('#333333', '#FFFFFF'))
+            qtd_graus = max(0, int(graus or 0))
+            ponteira_bg = '#E50914' if faixa == 'Preta' else '#111111'
+
+            if qtd_graus == 0:
+                marcas_html = "<span style='font-size:10px; opacity:0.85;'>0º</span>"
+            else:
+                tracinhos = []
+                for g_idx in range(1, qtd_graus + 1):
+                    cor_grau = '#E50914' if g_idx >= 5 else '#FFFFFF'
+                    borda_grau = '1px solid rgba(255,255,255,0.55)' if g_idx >= 5 else '1px solid rgba(0,0,0,0.35)'
+                    tracinhos.append(
+                        f"<span style='display:inline-block; width:4px; height:12px; border-radius:2px; "
+                        f"background:{cor_grau}; border:{borda_grau}; margin:0 1px;'></span>"
+                    )
+                marcas_html = "".join(tracinhos)
+
+            ponteira_html = (
+                f"<span style='display:inline-flex; align-items:center; background:{ponteira_bg}; color:#FFF; "
+                f"padding:2px 6px; border-radius:4px; margin-left:7px; border:1px solid rgba(255,255,255,0.22);'>"
+                f"{marcas_html}</span>"
+            )
+            return (
+                f"<span style='display:inline-flex; align-items:center; background:{bg}; color:{txt}; "
+                f"padding:3px 9px; border-radius:8px; font-size:12px; font-weight:700; "
+                f"border:1px solid rgba(255,255,255,0.2);'>{faixa} {ponteira_html}</span>"
+            )
+
         todas_solic = db.executar_query("""
-            SELECT s.id, u.id as id_aluno, u.nome_completo, s.faixa_atual, s.nova_faixa, s.status 
+            SELECT s.id, u.id as id_aluno, u.nome_completo, u.data_nascimento, s.faixa_atual, s.nova_faixa, s.status 
             FROM solicitacoes_graduacao s 
             JOIN usuarios u ON s.id_aluno=u.id 
             WHERE s.id_filial=%s AND s.status IN ('Pendente', 'Aceito', 'Realizado')
@@ -356,149 +451,202 @@ def painel_adm_filial(renderizar_sidebar=True):
                 WHERE status IN ('Pendente', 'Aceito', 'Realizado') 
                 GROUP BY id_aluno
             )
-        """, (id_filial,), fetch=True)
-        
-        mapa_status_solic = {s['id_aluno']: s['status'] for s in todas_solic} if todas_solic else {}
-        
-        col_fase2, col_fase3 = st.columns(2)
-        
-        # FASE 2: Aceite da Gestão (Somente Admins)
-        if eh_admin:
-            pendentes = [s for s in todas_solic if s['status'] == 'Pendente']
-            with col_fase2:
-                with st.expander(f"🟡 Novas Indicações ({len(pendentes)})", expanded=True):
-                    if pendentes:
-                        for p in pendentes:
-                            with st.container(border=True):
-                                st.write(f"**{p['nome_completo'].strip()}**")
-                                faixa_at = p.get('faixa_atual') or 'Indefinida'
-                                st.caption(f"Atual: {faixa_at}")
-                                
-                                # NOVO: Botões Lado a Lado (Aceitar / Recusar)
-                                c_btn_acc, c_btn_rec = st.columns(2)
-                                if c_btn_acc.button("✅ Aceitar", key=f"aceit_{p['id']}", type="primary", use_container_width=True):
-                                    db.executar_query("UPDATE solicitacoes_graduacao SET status='Aceito' WHERE id=%s", (p['id'],))
-                                    st.success("Liberado para exame!")
-                                    time.sleep(0.5)
-                                    st.rerun()
-                                if c_btn_rec.button("❌ Recusar", key=f"recusa_{p['id']}", use_container_width=True):
-                                    db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (p['id'],))
-                                    st.warning("Indicação removida!")
-                                    time.sleep(0.5)
-                                    st.rerun()
-                    else:
-                        st.caption("Nenhuma indicação pendente.")
-        
-        # FASE 3: Lançar Resultados
-        aceitos = [s for s in todas_solic if s['status'] == 'Aceito']
-        with col_fase3 if eh_admin else st.container():
-            with st.expander(f"🔵 Exames Agendados ({len(aceitos)})", expanded=True):
-                if aceitos:
-                    lista_cores = ["Cinza/Branca", "Cinza", "Cinza/Preta", "Amarela/Branca", "Amarela", "Amarela/Preta", 
-                                   "Laranja/Branca", "Laranja", "Laranja/Preta", "Verde/Branca", "Verde", "Verde/Preta", 
-                                   "Azul", "Roxa", "Marrom", "Preta"]
-                    for a in aceitos:
-                        with st.container(border=True):
-                            st.write(f"**{a['nome_completo'].strip()}**")
-                            faixa_at_a = a.get('faixa_atual') or 'Indefinida'
-                            st.caption(f"De: {faixa_at_a}")
-                            with st.form(key=f"form_result_{a['id']}"):
-                                nova_cor = st.selectbox("Faixa Conquistada:", lista_cores)
-                                
-                                # NOVO: Botões Lado a Lado no Form (Lançar / Cancelar)
-                                col_b1, col_b2 = st.columns(2)
-                                if col_b1.form_submit_button("Lançar Resultado", type="primary", use_container_width=True):
-                                    db.executar_query("UPDATE solicitacoes_graduacao SET nova_faixa=%s, status='Realizado' WHERE id=%s", (nova_cor, a['id']))
-                                    st.success("Resultado enviado para homologação final!")
-                                    time.sleep(1)
-                                    st.rerun()
-                                if col_b2.form_submit_button("❌ Cancelar", use_container_width=True):
-                                    db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (a['id'],))
-                                    st.warning("Exame cancelado e removido do painel!")
-                                    time.sleep(1)
-                                    st.rerun()
-                else:
-                    st.caption("Nenhum exame agendado.")
-        
-        st.divider()
+        """, (id_filial,), fetch=True) or []
 
-        st.subheader("📡 Radar de Evolução")
-        c_r1, c_r2 = st.columns(2)
-        cat_radar = c_r1.radio("Público:", ["Adultos (16+)", "Kids (<16)"], horizontal=True)
-        
-        filtro_idade = ">= 16" if "Adultos" in cat_radar else "< 16"
-        
-        alunos_radar = db.executar_query(f"""
+        mapa_status_solic = {s['id_aluno']: s['status'] for s in todas_solic}
+        pendentes = [s for s in todas_solic if s['status'] == 'Pendente']
+        aceitos = [s for s in todas_solic if s['status'] == 'Aceito']
+
+        c_filtro1, c_filtro2 = st.columns([1.2, 1.8])
+        cat_radar = c_filtro1.radio("Público:", ["🥋 Adultos (16+)", "🧒 Kids (<16)"], horizontal=True)
+        busca_grad = c_filtro2.text_input("🔍 Filtrar atleta por nome...", placeholder="Digite o nome do aluno...")
+
+        todos_alunos_filial = db.executar_query("""
             SELECT id, nome_completo, faixa, graus, data_nascimento, data_ultimo_grau, data_inicio 
             FROM usuarios 
             WHERE id_filial=%s 
             AND status_conta='Ativo' 
             AND perfil='aluno'
-            AND EXTRACT(YEAR FROM age(CURRENT_DATE, data_nascimento)) {filtro_idade}
             ORDER BY nome_completo
-        """, (id_filial,), fetch=True)
+        """, (id_filial,), fetch=True) or []
 
-        if alunos_radar:
-            res_lote = db.executar_query("""
-                SELECT p.id_aluno, COUNT(p.id) as total 
-                FROM presencas p
-                JOIN usuarios u ON p.id_aluno = u.id
-                WHERE p.data_presenca > COALESCE(u.data_ultimo_grau, u.data_inicio)
-                GROUP BY p.id_aluno
-            """, fetch=True)
-            
-            mapa_presencas = {r['id_aluno']: r['total'] for r in res_lote} if res_lote else {}
+        eh_visao_adulto = "Adultos" in cat_radar
+        alunos_radar = []
+        for a in todos_alunos_filial:
+            nome_normalizado = " ".join((a['nome_completo'] or "").strip().lower().split())
+            idade_atual = utils.calcular_idade_ano(a.get('data_nascimento'))
+            no_grupo_adulto = (idade_atual >= 16) or (nome_normalizado in ALUNOS_TREINO_ADULTO)
 
-            cols_rad = st.columns(4)
-            for i, a in enumerate(alunos_radar):
-                total_p = mapa_presencas.get(a['id'], 0)
-                apto, msg, troca = utils.calcular_status_graduacao(a, total_p)
-                
-                with cols_rad[i % 4]:
-                    with st.container(border=True):
-                        st.markdown(f"**{a['nome_completo'].strip()}**")
-                        st.caption(f"{a['faixa']} ({a['graus']}º G)")
-                        
-                        if a['id'] in mapa_status_solic:
-                            status_atual = mapa_status_solic[a['id']]
-                            if status_atual == 'Pendente':
-                                st.markdown("**Status:** :orange[⏳ Aguardando Gestão]")
-                                st.button("Indicação Enviada", key=f"sol_ok_{a['id']}", disabled=True, use_container_width=True)
-                            elif status_atual == 'Aceito':
-                                st.markdown("**Status:** :blue[📋 Confirmado(a) no Exame]")
-                                st.button("Aguardando Teste", key=f"sol_ok_{a['id']}", disabled=True, use_container_width=True)
-                            elif status_atual == 'Realizado':
-                                st.markdown("**Status:** :green[✅ Aguardando Diploma]")
-                                st.button("Aprovado!", key=f"sol_ok_{a['id']}", disabled=True, use_container_width=True)
-                        else:
-                            cor_texto = 'green' if apto else 'orange'
-                            icone = "🔥" if (apto and troca) else ("🎓" if apto else "⏳")
-                            st.markdown(f"**Status:** :{cor_texto}[{icone} {msg}]")
-                            
-                            if apto:
-                                if troca:
-                                    if st.button("Indicar Faixa", key=f"sol_{a['id']}", use_container_width=True, type="primary"):
-                                        db.executar_query("""
-                                            INSERT INTO solicitacoes_graduacao (id_aluno, id_filial, faixa_atual, nova_faixa, status)
-                                            VALUES (%s, %s, %s, 'A Definir', 'Pendente')
-                                        """, (a['id'], id_filial, a['faixa']))
-                                        st.success("Indicação enviada!")
-                                        time.sleep(1)
-                                        st.rerun()
-                                else:
-                                    if st.button("Conceder Grau", key=f"g_adm_{a['id']}", use_container_width=True, type="primary"):
-                                        db.registrar_grau_direto(a['id'])
-                                        st.balloons()
-                                        st.success(f"Grau concedido!")
-                                        time.sleep(1)
-                                        st.rerun()
-        else:
-            st.info("Nenhum aluno nesta categoria no momento.")
+            if eh_visao_adulto and no_grupo_adulto:
+                alunos_radar.append(a)
+            elif (not eh_visao_adulto) and (idade_atual < 16):
+                alunos_radar.append(a)
+
+        res_lote = db.executar_query("""
+            SELECT p.id_aluno, COUNT(p.id) as total 
+            FROM presencas p
+            JOIN usuarios u ON p.id_aluno = u.id
+            WHERE p.data_presenca > COALESCE(u.data_ultimo_grau, u.data_inicio)
+            GROUP BY p.id_aluno
+        """, fetch=True) or []
+        mapa_presencas = {r['id_aluno']: r['total'] for r in res_lote}
+
+        lista_aptos = []
+        lista_todos_filtrados = []
+
+        for a in alunos_radar:
+            nome_limpo = a['nome_completo'].strip().title()
+            if busca_grad and busca_grad.lower() not in nome_limpo.lower():
+                continue
+
+            total_p = mapa_presencas.get(a['id'], 0)
+            apto, msg, troca = utils.calcular_status_graduacao(a, total_p)
+            item = {**dict(a), 'nome_fmt': nome_limpo, 'total_p': total_p, 'apto': apto, 'msg': msg, 'troca': troca}
+            lista_todos_filtrados.append(item)
+
+            if apto and a['id'] not in mapa_status_solic:
+                lista_aptos.append(item)
+
+        st.markdown(f"""
+        <div style="display: flex; gap: 15px; flex-wrap: wrap; margin: 10px 0 20px 0;">
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 16px 20px; border-radius: 12px; border-left: 4px solid #00C851;">
+                <p style="margin: 0; color: #888; font-size: 12px; font-weight: bold; text-transform: uppercase;">🎯 Aptos Agora</p>
+                <h2 style="margin: 4px 0 0 0; color: white;">{len(lista_aptos)}</h2>
+            </div>
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 16px 20px; border-radius: 12px; border-left: 4px solid #ffbb33;">
+                <p style="margin: 0; color: #888; font-size: 12px; font-weight: bold; text-transform: uppercase;">🟡 Indicações Pendentes</p>
+                <h2 style="margin: 4px 0 0 0; color: white;">{len(pendentes)}</h2>
+            </div>
+            <div style="flex: 1; min-width: 150px; background-color: #151921; padding: 16px 20px; border-radius: 12px; border-left: 4px solid #33b5e5;">
+                <p style="margin: 0; color: #888; font-size: 12px; font-weight: bold; text-transform: uppercase;">🔵 Exames Agendados</p>
+                <h2 style="margin: 4px 0 0 0; color: white;">{len(aceitos)}</h2>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        tab_aptos, tab_exames, tab_radar = st.tabs([
+            f"🎯 Aptos ({len(lista_aptos)})",
+            f"📋 Exames & Indicações ({len(pendentes) + len(aceitos)})",
+            f"📡 Radar Completo ({len(lista_todos_filtrados)})"
+        ])
+
+        with tab_aptos:
+            if lista_aptos:
+                cols_aptos = st.columns(3)
+                for idx, a in enumerate(lista_aptos):
+                    with cols_aptos[idx % 3]:
+                        with st.container(border=True):
+                            st.markdown(f"**{a['nome_fmt']}**")
+                            st.markdown(render_badge_faixa(a['faixa'], a['graus']), unsafe_allow_html=True)
+                            st.markdown(f"<p style='color:#00C851; font-size:13px; font-weight:600; margin:10px 0;'>✅ {a['msg']}</p>", unsafe_allow_html=True)
+
+                            if a['troca']:
+                                if st.button("📝 Indicar p/ Exame", key=f"sol_{a['id']}", use_container_width=True, type="primary"):
+                                    db.executar_query("""
+                                        INSERT INTO solicitacoes_graduacao (id_aluno, id_filial, faixa_atual, nova_faixa, status)
+                                        VALUES (%s, %s, %s, 'A Definir', 'Pendente')
+                                    """, (a['id'], id_filial, a['faixa']))
+                                    st.success("Indicação enviada!")
+                                    time.sleep(0.6)
+                                    st.rerun()
+                            else:
+                                data_grau_sel = st.date_input(
+                                    "📅 Data do grau (hoje ou retroativa):",
+                                    value=date.today(),
+                                    max_value=date.today(),
+                                    format="DD/MM/YYYY",
+                                    key=f"dt_grau_{a['id']}"
+                                )
+                                if st.button("⚡ Conceder Grau", key=f"g_adm_{a['id']}", use_container_width=True, type="primary"):
+                                    db.registrar_grau_direto(a['id'], user['id'], data_grau=data_grau_sel)
+                                    st.balloons()
+                                    st.success(f"Grau registrado em {data_grau_sel.strftime('%d/%m/%Y')}!")
+                                    time.sleep(0.6)
+                                    st.rerun()
+            else:
+                st.info("Nenhum aluno aguardando concessão de grau ou indicação nesta categoria.")
+
+        with tab_exames:
+            if eh_admin and pendentes:
+                st.markdown("#### 🟡 Novas Indicações Aguardando Aceite")
+                cols_pend = st.columns(3)
+                for idx, p in enumerate(pendentes):
+                    with cols_pend[idx % 3]:
+                        with st.container(border=True):
+                            st.markdown(f"**{p['nome_completo'].strip().title()}**")
+                            st.caption(f"Faixa Atual: **{p.get('faixa_atual') or 'Indefinida'}**")
+                            b1, b2 = st.columns(2)
+                            if b1.button("✅ Aceitar", key=f"aceit_{p['id']}", type="primary", use_container_width=True):
+                                db.executar_query("UPDATE solicitacoes_graduacao SET status='Aceito' WHERE id=%s", (p['id'],))
+                                st.rerun()
+                            if b2.button("❌ Recusar", key=f"recusa_{p['id']}", use_container_width=True):
+                                db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (p['id'],))
+                                st.rerun()
+                st.divider()
+
+            st.markdown("#### 🔵 Exames Agendados (Lançar Resultado)")
+            if aceitos:
+                lista_cores = [
+                    "Cinza/Branca", "Cinza", "Cinza/Preta",
+                    "Amarela/Branca", "Amarela", "Amarela/Preta",
+                    "Laranja/Branca", "Laranja", "Laranja/Preta",
+                    "Verde/Branca", "Verde", "Verde/Preta",
+                    "Azul", "Roxa", "Marrom", "Preta"
+                ]
+                cols_ex = st.columns(2)
+                for idx, a in enumerate(aceitos):
+                    faixa_at_a = a.get('faixa_atual') or 'Branca'
+                    idade_ex = utils.calcular_idade_ano(a.get('data_nascimento'))
+                    sugestao_faixa = utils.get_proxima_faixa_cor(faixa_at_a, idade_ex)
+                    idx_padrao = lista_cores.index(sugestao_faixa) if sugestao_faixa in lista_cores else 0
+
+                    with cols_ex[idx % 2]:
+                        with st.container(border=True):
+                            st.markdown(f"**{a['nome_completo'].strip().title()}**")
+                            st.caption(f"Faixa Atual: **{faixa_at_a}** ➔ Sugestão: **{sugestao_faixa}**")
+                            nova_cor = st.selectbox("Faixa Conquistada:", lista_cores, index=idx_padrao, key=f"sel_faixa_{a['id']}")
+
+                            col_b1, col_b2 = st.columns(2)
+                            if col_b1.button("✅ Aprovar no Exame", key=f"ok_ex_{a['id']}", type="primary", use_container_width=True):
+                                db.executar_query("UPDATE solicitacoes_graduacao SET nova_faixa=%s, status='Realizado' WHERE id=%s", (nova_cor, a['id']))
+                                st.success("Enviado para homologação final!")
+                                time.sleep(0.6)
+                                st.rerun()
+                            if col_b2.button("❌ Cancelar Exame", key=f"can_ex_{a['id']}", use_container_width=True):
+                                db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (a['id'],))
+                                st.rerun()
+            else:
+                st.caption("Nenhum exame agendado no momento.")
+
+        with tab_radar:
+            if lista_todos_filtrados:
+                cols_rad = st.columns(3)
+                for i, a in enumerate(lista_todos_filtrados):
+                    with cols_rad[i % 3]:
+                        with st.container(border=True):
+                            st.markdown(f"**{a['nome_fmt']}**")
+                            st.markdown(render_badge_faixa(a['faixa'], a['graus']), unsafe_allow_html=True)
+
+                            if a['id'] in mapa_status_solic:
+                                status_atual = mapa_status_solic[a['id']]
+                                labels_fluxo = {
+                                    'Pendente': ('#ffbb33', '⏳ Indicação enviada à gestão'),
+                                    'Aceito': ('#33b5e5', '📋 Confirmado no exame'),
+                                    'Realizado': ('#00C851', '🎓 Aprovado (aguardando diploma)')
+                                }
+                                cor_st, txt_st = labels_fluxo.get(status_atual, ('#A0A0A0', status_atual))
+                                st.markdown(f"<p style='color:{cor_st}; font-size:13px; margin:8px 0 0 0;'>{txt_st}</p>", unsafe_allow_html=True)
+                            else:
+                                cor_st = '#00C851' if a['apto'] else '#ffbb33'
+                                icone_st = '🔥' if (a['apto'] and a['troca']) else ('🎓' if a['apto'] else '⏳')
+                                st.markdown(f"<p style='color:{cor_st}; font-size:13px; margin:8px 0 0 0;'>{icone_st} {a['msg']}</p>", unsafe_allow_html=True)
+            else:
+                st.info("Nenhum aluno encontrado com os filtros atuais.")
 
     # =======================================================
-    # 5. TURMAS (CONFIGURAÇÃO + GESTÃO DE ELENCO)
+    # 5. TURMAS (VISUAL REFINADO + ELENCO ORGANIZADO)
     # =======================================================
-    elif menu_selecionado == "📅 Turmas":
+    elif menu_selecionado == "Turmas":
         st.title("📅 Gestão de Turmas")
         
         tab_config, tab_elenco = st.tabs(["⚙️ Criar/Editar Turmas", "👥 Alunos na Turma"])
@@ -526,13 +674,13 @@ def painel_adm_filial(renderizar_sidebar=True):
                     
                     cp, cm = st.columns(2)
                     profs = db.executar_query("SELECT id, nome_completo FROM usuarios WHERE id_filial=%s AND perfil IN ('professor', 'lider', 'adm_filial') AND status_conta='Ativo'", (id_filial,), fetch=True)
-                    opt_p = {p['nome_completo']: p['id'] for p in profs} if profs else {}
+                    opt_p = {p['nome_completo'].strip(): p['id'] for p in profs} if profs else {}
                     idx_p = list(opt_p.values()).index(v_p) if v_p in opt_p.values() else 0
                     sel_p = cp.selectbox("Professor Responsável", list(opt_p.keys()), index=idx_p) if opt_p else None
                     
                     mons = db.executar_query("SELECT id, nome_completo FROM usuarios WHERE id_filial=%s AND perfil='monitor' AND status_conta='Ativo'", (id_filial,), fetch=True)
                     opt_m = {"--- Sem Monitor ---": None}
-                    if mons: opt_m.update({m['nome_completo']: m['id'] for m in mons})
+                    if mons: opt_m.update({m['nome_completo'].strip(): m['id'] for m in mons})
                     idx_m = list(opt_m.values()).index(v_m) if v_m in opt_m.values() else 0
                     sel_m = cm.selectbox("Monitor Auxiliar", list(opt_m.keys()), index=idx_m)
                     
@@ -558,7 +706,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                             st.session_state.edit_turma_id = None; st.rerun()
 
             st.write("")
-            st.markdown("##### 📍 Turmas Ativas")
+            st.markdown("#### 📍 Turmas Ativas")
             
             q_ts = """
                 SELECT t.id, t.nome, t.dias, t.horario, u1.nome_completo as prof, u2.nome_completo as mon,
@@ -573,13 +721,35 @@ def painel_adm_filial(renderizar_sidebar=True):
             if ts_list:
                 c_list = st.columns(2)
                 for idx, t in enumerate(ts_list):
+                    nome_prof = t['prof'].strip() if t['prof'] else 'Não definido'
+                    monitor_html = (
+                        f"<div style='margin-top:6px; font-size:13px; color:#A0A0A0;'>🧢 <strong>Monitor:</strong> {t['mon'].strip()}</div>"
+                        if t['mon'] else ""
+                    )
+
                     with c_list[idx % 2]:
                         with st.container(border=True):
-                            st.markdown(f"**{t['nome']}** - {t['horario']}")
-                            st.caption(f"📅 {t['dias']} | 👥 {t['total']} Alunos")
-                            st.write(f"🥋 Prof. {t['prof'] or 'Não definido'}")
-                            if t['mon']: st.caption(f"辅助 Monitor: {t['mon']}")
-                            
+                            st.markdown(f"""
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+                                <div style="font-size:18px; font-weight:700; color:#FFFFFF;">🥋 {t['nome']}</div>
+                                <span style="background:#1E2430; color:#33b5e5; border:1px solid #2d3748; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                                    👥 {t['total']} alunos
+                                </span>
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                                <span style="background:#191D26; color:#E2E8F0; border:1px solid #2a2d35; padding:4px 10px; border-radius:8px; font-size:12px;">
+                                    🕒 {t['horario']}
+                                </span>
+                                <span style="background:#191D26; color:#CBD5E1; border:1px solid #2a2d35; padding:4px 10px; border-radius:8px; font-size:12px;">
+                                    📅 {t['dias']}
+                                </span>
+                            </div>
+                            <div style="background:#191D26; padding:10px 12px; border-radius:10px; border-left:3px solid #E50914; margin-bottom:12px;">
+                                <div style="font-size:13px; color:#F8FAFC;">🛡️ <strong>Professor:</strong> {nome_prof}</div>
+                                {monitor_html}
+                            </div>
+                            """, unsafe_allow_html=True)
+
                             c_btn1, c_btn2 = st.columns(2)
                             if c_btn1.button("✏️ Editar", key=f"edit_t_{t['id']}", use_container_width=True):
                                 st.session_state.edit_turma_id = t['id']; st.rerun()
@@ -588,39 +758,116 @@ def painel_adm_filial(renderizar_sidebar=True):
             else: st.info("Nenhuma turma cadastrada.")
 
         with tab_elenco:
-            st.markdown("##### 👥 Organizar Alunos")
+            st.markdown("#### 👥 Organizar Alunos")
             t_gestao = db.executar_query("SELECT id, nome, horario FROM turmas WHERE id_filial=%s ORDER BY horario", (id_filial,), fetch=True)
             d_t_gestao = {f"{t['nome']} ({t['horario']})": t['id'] for t in t_gestao} if t_gestao else {}
             
-            sel_t = st.selectbox("Selecione a Turma alvo:", list(d_t_gestao.keys()), key="gestao_elenco_sel")
+            with st.container(border=True):
+                cf1, cf2 = st.columns([1.4, 1.6])
+                sel_t = cf1.selectbox("Selecione a Turma alvo:", list(d_t_gestao.keys()), key="gestao_elenco_sel") if d_t_gestao else None
+                busca_elenco = cf2.text_input("🔍 Filtrar atleta...", placeholder="Buscar por nome...", key="busca_elenco_turma")
             
             if sel_t:
                 id_t_alvo = d_t_gestao[sel_t]
+                al_dentro_raw = db.executar_query("SELECT id, nome_completo, faixa FROM usuarios WHERE id_turma=%s AND status_conta='Ativo' ORDER BY nome_completo", (id_t_alvo,), fetch=True) or []
+                al_fora_raw = db.executar_query("SELECT id, nome_completo, faixa FROM usuarios WHERE id_turma IS NULL AND id_filial=%s AND status_conta='Ativo' AND perfil IN ('aluno', 'monitor') ORDER BY nome_completo", (id_filial,), fetch=True) or []
+
+                termo = (busca_elenco or "").strip().lower()
+                al_dentro = [a for a in al_dentro_raw if not termo or termo in a['nome_completo'].lower()]
+                al_fora = [a for a in al_fora_raw if not termo or termo in a['nome_completo'].lower()]
+
                 col_dentro, col_fora = st.columns(2, gap="medium")
                 
                 with col_dentro:
-                    st.success(f"Alunos em {sel_t}")
-                    al_dentro = db.executar_query("SELECT id, nome_completo FROM usuarios WHERE id_turma=%s AND status_conta='Ativo' ORDER BY nome_completo", (id_t_alvo,), fetch=True)
-                    if al_dentro:
-                        for a in al_dentro:
-                            if st.button(f"❌ {a['nome_completo'].strip()}", key=f"rem_al_{a['id']}", use_container_width=True, help="Remover da turma"):
-                                db.executar_query("UPDATE usuarios SET id_turma=NULL WHERE id=%s", (a['id'],)); st.rerun()
-                    else: st.caption("Turma vazia.")
+                    with st.container(border=True):
+                        st.markdown(f"""
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#0f291a; border:1px solid #1e5636; padding:10px 14px; border-radius:10px; margin-bottom:12px;">
+                            <span style="color:#4ade80; font-weight:700; font-size:14px;">✅ Alunos em {sel_t}</span>
+                            <span style="background:#163d27; color:#86efac; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700;">{len(al_dentro)}</span>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                        if al_dentro:
+                            for a in al_dentro:
+                                nome_fmt = " ".join(a['nome_completo'].strip().split()).title()
+                                r_col1, r_col2 = st.columns([3.2, 1.1], vertical_alignment="center")
+                                r_col1.markdown(f"<div style='padding:6px 4px; font-size:14px; color:#F1F5F9;'><strong>{nome_fmt}</strong> <span style='color:#94A3B8; font-size:12px;'>• {a['faixa']}</span></div>", unsafe_allow_html=True)
+                                if r_col2.button("Remover", key=f"rem_al_{a['id']}", use_container_width=True, help="Remover da turma"):
+                                    db.executar_query("UPDATE usuarios SET id_turma=NULL WHERE id=%s", (a['id'],)); st.rerun()
+                        else:
+                            st.caption("Nenhum aluno encontrado nesta turma.")
 
                 with col_fora:
-                    st.warning("Alunos aguardando turma")
-                    al_fora = db.executar_query("SELECT id, nome_completo FROM usuarios WHERE id_turma IS NULL AND id_filial=%s AND status_conta='Ativo' AND perfil IN ('aluno', 'monitor') ORDER BY nome_completo", (id_filial,), fetch=True)
-                    if al_fora:
-                        for a in al_fora:
-                            if st.button(f"➕ {a['nome_completo'].strip()}", key=f"add_al_{a['id']}", use_container_width=True, help="Adicionar à turma"):
-                                db.executar_query("UPDATE usuarios SET id_turma=%s WHERE id=%s", (id_t_alvo, a['id'])); st.rerun()
-                    else: st.caption("Não há alunos sem turma.")
+                    with st.container(border=True):
+                        st.markdown(f"""
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#2b230a; border:1px solid #665214; padding:10px 14px; border-radius:10px; margin-bottom:12px;">
+                            <span style="color:#facc15; font-weight:700; font-size:14px;">⏳ Alunos aguardando turma</span>
+                            <span style="background:#42350e; color:#fde047; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700;">{len(al_fora)}</span>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                        if al_fora:
+                            for a in al_fora:
+                                nome_fmt = " ".join(a['nome_completo'].strip().split()).title()
+                                r_col1, r_col2 = st.columns([3.2, 1.1], vertical_alignment="center")
+                                r_col1.markdown(f"<div style='padding:6px 4px; font-size:14px; color:#F1F5F9;'><strong>{nome_fmt}</strong> <span style='color:#94A3B8; font-size:12px;'>• {a['faixa']}</span></div>", unsafe_allow_html=True)
+                                if r_col2.button("➕ Add", key=f"add_al_{a['id']}", type="primary", use_container_width=True, help="Adicionar à turma"):
+                                    db.executar_query("UPDATE usuarios SET id_turma=%s WHERE id=%s", (id_t_alvo, a['id'])); st.rerun()
+                        else:
+                            st.caption("Não há alunos sem turma.")
 
     # =======================================================
-    # 6. GESTÃO DE ALUNOS
+    # 6. GESTÃO DE ALUNOS (3 COLUNAS + TIMELINE POR MÊS/ANO)
     # =======================================================
-    elif menu_selecionado == "👥 Alunos":
+    elif menu_selecionado == "Alunos":
         st.title("👥 Gestão de Alunos")
+
+        MESES_PT = {
+            1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+            5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+            9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
+        }
+
+        CORES_FAIXA_ALUNO = {
+            'Branca': ('#F5F5F5', '#111111'),
+            'Cinza/Branca': ('#D3D3D3', '#111111'), 'Cinza': ('#8E8E93', '#FFFFFF'), 'Cinza/Preta': ('#48484A', '#FFFFFF'),
+            'Amarela/Branca': ('#FFF3A1', '#111111'), 'Amarela': ('#FFD60A', '#111111'), 'Amarela/Preta': ('#B59410', '#FFFFFF'),
+            'Laranja/Branca': ('#FFC896', '#111111'), 'Laranja': ('#FF9500', '#111111'), 'Laranja/Preta': ('#B36200', '#FFFFFF'),
+            'Verde/Branca': ('#A3E4A1', '#111111'), 'Verde': ('#28A745', '#FFFFFF'), 'Verde/Preta': ('#155724', '#FFFFFF'),
+            'Azul': ('#0056D2', '#FFFFFF'),
+            'Roxa': ('#3B0A59', '#FFFFFF'),
+            'Marrom': ('#6E3B1E', '#FFFFFF'),
+            'Preta': ('#141414', '#FFFFFF'),
+        }
+
+        def render_faixa_aluno(faixa, graus):
+            bg, txt = CORES_FAIXA_ALUNO.get(faixa, ('#333333', '#FFFFFF'))
+            qtd_graus = max(0, int(graus or 0))
+            ponteira_bg = '#E50914' if faixa == 'Preta' else '#111111'
+
+            if qtd_graus == 0:
+                marcas_html = "<span style='font-size:10px; opacity:0.85;'>0º</span>"
+            else:
+                tracinhos = []
+                for g_idx in range(1, qtd_graus + 1):
+                    cor_grau = '#E50914' if g_idx >= 5 else '#FFFFFF'
+                    borda_grau = '1px solid rgba(255,255,255,0.55)' if g_idx >= 5 else '1px solid rgba(0,0,0,0.35)'
+                    tracinhos.append(
+                        f"<span style='display:inline-block; width:4px; height:11px; border-radius:2px; "
+                        f"background:{cor_grau}; border:{borda_grau}; margin:0 1px;'></span>"
+                    )
+                marcas_html = "".join(tracinhos)
+
+            ponteira_html = (
+                f"<span style='display:inline-flex; align-items:center; background:{ponteira_bg}; color:#FFF; "
+                f"padding:2px 6px; border-radius:4px; margin-left:6px; border:1px solid rgba(255,255,255,0.22);'>"
+                f"{marcas_html}</span>"
+            )
+            return (
+                f"<span style='display:inline-flex; align-items:center; background:{bg}; color:{txt}; "
+                f"padding:2px 8px; border-radius:7px; font-size:12px; font-weight:700; "
+                f"border:1px solid rgba(255,255,255,0.2);'>{faixa} {ponteira_html}</span>"
+            )
 
         with st.container(border=True):
             c_busca, c_turma, c_status = st.columns([2, 1, 1])
@@ -639,35 +886,65 @@ def painel_adm_filial(renderizar_sidebar=True):
             if dados_al:
                 al_dados = dados_al[0]
                 with st.container(border=True):
-                    st.subheader(f"📝 Editando Perfil: {al_dados['nome_completo'].strip()}")
+                    st.subheader(f"📝 Editando Perfil: {' '.join(al_dados['nome_completo'].strip().split()).title()}")
                     with st.form("form_edicao_aluno_completo"):
                         c1, c2, c3 = st.columns([2, 1, 1])
                         novo_nome = c1.text_input("Nome Completo", value=al_dados['nome_completo'].strip())
                         novo_email = c2.text_input("E-mail (Login)", value=al_dados['email'])
                         novo_tel = c3.text_input("Telefone", value=al_dados['telefone'])
                         
-                        c4, c5, c6, c7 = st.columns(4)
-                        lista_faixas = ["Branca", "Cinza", "Amarela", "Laranja", "Verde", "Azul", "Roxa", "Marrom", "Preta"]
+                        c4, c5, c6, c7, c8 = st.columns([1.2, 0.8, 1.1, 1.1, 1.2])
+                        lista_faixas = utils.ORDEM_FAIXAS
                         idx_f = lista_faixas.index(al_dados['faixa']) if al_dados['faixa'] in lista_faixas else 0
                         nova_faixa = c4.selectbox("Faixa Atual", lista_faixas, index=idx_f)
                         
                         novo_grau = c5.number_input("Graus", min_value=0, max_value=11, value=int(al_dados['graus'] or 0))
-                        nova_nasc = c6.date_input("Data Nascimento", value=al_dados['data_nascimento'], format="DD/MM/YYYY")
+                        dt_ult_atual = al_dados.get('data_ultimo_grau') or al_dados.get('data_inicio') or date.today()
+                        nova_data_grau = c6.date_input("Data Último Grau", value=dt_ult_atual, max_value=date.today(), format="DD/MM/YYYY")
+                        nova_nasc = c7.date_input("Data Nascimento", value=al_dados['data_nascimento'], format="DD/MM/YYYY")
                         
                         turmas_list = list(d_tf.keys())
                         nome_t_atual = [nome for nome, id_t in d_tf.items() if id_t == al_dados['id_turma']]
                         idx_t = turmas_list.index(nome_t_atual[0]) if nome_t_atual else 0
-                        nova_turma = c7.selectbox("Turma Fixa", turmas_list, index=idx_t)
+                        nova_turma = c8.selectbox("Turma Fixa", turmas_list, index=idx_t) if turmas_list else None
                         
                         st.write("")
                         cb1, cb2 = st.columns(2)
                         if cb1.form_submit_button("💾 Salvar Todas as Alterações", type="primary", use_container_width=True):
+                            faixa_antiga = al_dados['faixa']
+                            grau_antigo = int(al_dados['graus'] or 0)
+                            novo_grau_int = int(novo_grau)
+
                             db.executar_query("""
                                 UPDATE usuarios 
-                                SET nome_completo=%s, email=%s, telefone=%s, faixa=%s, graus=%s, data_nascimento=%s, id_turma=%s 
+                                SET nome_completo=%s, email=%s, telefone=%s, faixa=%s, graus=%s, data_ultimo_grau=%s, data_nascimento=%s, id_turma=%s 
                                 WHERE id=%s
-                            """, (novo_nome, novo_email, novo_tel, nova_faixa, novo_grau, nova_nasc, d_tf.get(nova_turma), id_ed))
+                            """, (novo_nome, novo_email, novo_tel, nova_faixa, novo_grau_int, nova_data_grau, nova_nasc, d_tf.get(nova_turma), id_ed))
                             
+                            # Se mudou faixa ou grau, cria novo marco; se manteve faixa e grau e só ajustou a data, atualiza o registro existente
+                            if nova_faixa != faixa_antiga or novo_grau_int != grau_antigo:
+                                db.executar_query("""
+                                    INSERT INTO historico_graduacoes (id_aluno, faixa, grau, data_graduacao, id_professor)
+                                    VALUES (%s, %s, %s, %s, %s)
+                                """, (id_ed, nova_faixa, novo_grau_int, nova_data_grau, user['id']))
+                            elif nova_data_grau != al_dados.get('data_ultimo_grau'):
+                                reg_existente = db.executar_query("""
+                                    SELECT id FROM historico_graduacoes
+                                    WHERE id_aluno=%s AND faixa=%s AND COALESCE(grau, 0)=%s
+                                    ORDER BY data_graduacao DESC, id DESC LIMIT 1
+                                """, (id_ed, nova_faixa, novo_grau_int), fetch=True)
+                                if reg_existente:
+                                    db.executar_query("""
+                                        UPDATE historico_graduacoes
+                                        SET data_graduacao=%s, id_professor=%s
+                                        WHERE id=%s
+                                    """, (nova_data_grau, user['id'], reg_existente[0]['id']))
+                                else:
+                                    db.executar_query("""
+                                        INSERT INTO historico_graduacoes (id_aluno, faixa, grau, data_graduacao, id_professor)
+                                        VALUES (%s, %s, %s, %s, %s)
+                                    """, (id_ed, nova_faixa, novo_grau_int, nova_data_grau, user['id']))
+
                             st.session_state['aluno_edit_id'] = None
                             st.success("Cadastro atualizado!")
                             time.sleep(0.5)
@@ -682,7 +959,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             id_p = st.session_state['promover_cargo_id']
             al_p = db.executar_query("SELECT nome_completo, perfil FROM usuarios WHERE id=%s", (id_p,), fetch=True)[0]
             with st.container(border=True):
-                st.warning(f"Alterar cargo de {al_p['nome_completo'].strip()}?")
+                st.warning(f"Alterar cargo de {' '.join(al_p['nome_completo'].strip().split()).title()}?")
                 n_perfil = st.selectbox("Novo Perfil:", ["aluno", "monitor", "professor"], index=0)
                 cp1, cp2 = st.columns(2)
                 if cp1.button("Confirmar Promoção", type="primary", use_container_width=True):
@@ -717,68 +994,155 @@ def painel_adm_filial(renderizar_sidebar=True):
         alunos = db.executar_query(sql_alunos, tuple(params), fetch=True)
 
         if alunos:
-            st.caption(f"Exibindo {len(alunos)} membros")
-            cols_lista = st.columns(2)
+            st.markdown(f"""
+            <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 14px 0;">
+                <span style="color:#CBD5E1; font-size:13px; font-weight:600;">📋 Exibindo <strong>{len(alunos)}</strong> membros</span>
+                <span style="color:#64748B; font-size:12px;">Filtro: <strong>{filtro_status}</strong> • Turma: <strong>{sel_tf}</strong></span>
+            </div>
+            """, unsafe_allow_html=True)
+
+            cols_lista = st.columns(3)
             
             for idx, al in enumerate(alunos):
-                with cols_lista[idx % 2]:
+                nome_fmt = " ".join((al['nome_completo'] or "").strip().split()).title()
+                dt_nasc = al['data_nascimento'].strftime('%d/%m/%Y') if al['data_nascimento'] else "--/--/----"
+                turma_txt = al['nome_turma'] or "Sem turma"
+                ativo_bool = al['status_conta'] == 'Ativo'
+                cor_st_txt = "#4ade80" if ativo_bool else "#f87171"
+                cargo_txt = f" • {al['perfil'].upper()}" if al['perfil'] != 'aluno' else ""
+
+                with cols_lista[idx % 3]:
                     with st.container(border=True):
-                        c_h, c_b = st.columns([1.8, 1.2])
-                        cor_st = "green" if al['status_conta'] == 'Ativo' else "red"
-                        cargo = f" | {al['perfil'].upper()}" if al['perfil'] != 'aluno' else ""
-                        c_h.markdown(f"{al['nome_completo'].strip()}{cargo} <span style='color:{cor_st}; font-size:10px;'>● {al['status_conta']}</span>", unsafe_allow_html=True)
+                        st.markdown(f"""
+                        <div style="font-size:15px; font-weight:700; color:#F8FAFC; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{nome_fmt}">
+                            {nome_fmt}
+                        </div>
+                        <div style="font-size:11px; font-weight:700; color:{cor_st_txt}; margin-bottom:8px;">
+                            ● {al['status_conta']}{cargo_txt}
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                        bz, be, bu, bs = st.columns(4)
+                        tel_l = ''.join(filter(str.isdigit, str(al['telefone'] or "")))
+                        if tel_l:
+                            bz.link_button("💬", f"https://wa.me/55{tel_l}", help="Chamar no WhatsApp", use_container_width=True)
+                        else:
+                            bz.button("—", key=f"no_zap_{al['id']}", disabled=True, help="Sem telefone", use_container_width=True)
                         
-                        with c_b:
-                            bz, be, bu, bs = st.columns(4)
-                            tel_l = ''.join(filter(str.isdigit, str(al['telefone'] or "")))
-                            bz.markdown(f"[💬](https://wa.me/55{tel_l})" if tel_l else "🚫", help="WhatsApp")
-                            
-                            if be.button("📝", key=f"btn_ed_{al['id']}", help="Editar"):
-                                st.session_state['aluno_edit_id'] = al['id']
-                                st.rerun()
-                            
-                            if bu.button("🆙", key=f"btn_up_{al['id']}", help="Cargos"):
-                                st.session_state['promover_cargo_id'] = al['id']
-                                st.rerun()
+                        if be.button("📝", key=f"btn_ed_{al['id']}", help="Editar cadastro", use_container_width=True):
+                            st.session_state['aluno_edit_id'] = al['id']
+                            st.rerun()
+                        
+                        if bu.button("🆙", key=f"btn_up_{al['id']}", help="Alterar cargo", use_container_width=True):
+                            st.session_state['promover_cargo_id'] = al['id']
+                            st.rerun()
 
-                            if bs.button("🔄", key=f"btn_st_{al['id']}", help="Status"):
-                                n_st = "Inativo" if al['status_conta'] == "Ativo" else "Ativo"
-                                db.executar_query("UPDATE usuarios SET status_conta=%s WHERE id=%s", (n_st, al['id']))
-                                st.rerun()
+                        if bs.button("🔄", key=f"btn_st_{al['id']}", help="Alternar Ativo/Inativo", use_container_width=True):
+                            n_st = "Inativo" if al['status_conta'] == "Ativo" else "Ativo"
+                            db.executar_query("UPDATE usuarios SET status_conta=%s WHERE id=%s", (n_st, al['id']))
+                            st.rerun()
 
-                        dt_nasc = al['data_nascimento'].strftime('%d/%m/%Y') if al['data_nascimento'] else "--/--/----"
-                        st.caption(f"🥋 {al['faixa']} - {al['graus']}º G | 🎂 {dt_nasc} | 📍 {al['nome_turma']}")
+                        st.markdown(f"""
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:10px 0 6px 0;">
+                            {render_faixa_aluno(al['faixa'], al['graus'])}
+                            <span style="background:#191D26; color:#CBD5E1; border:1px solid #2a2d35; padding:2px 7px; border-radius:7px; font-size:11px;">
+                                📍 {turma_txt}
+                            </span>
+                            <span style="background:#191D26; color:#94A3B8; border:1px solid #2a2d35; padding:2px 7px; border-radius:7px; font-size:11px;">
+                                🎂 {dt_nasc}
+                            </span>
+                        </div>
+                        """, unsafe_allow_html=True)
 
-                        with st.expander("📊 Ver Histórico e Presenças"):
-                            t_g, t_p = st.columns(2)
-                            
-                            with t_g:
-                                st.markdown("🎓 Graduações")
-                                h_g = db.executar_query("""
-                                    SELECT faixa, data_graduacao 
-                                    FROM historico_graduacoes WHERE id_aluno=%s 
-                                    ORDER BY data_graduacao DESC LIMIT 3
-                                """, (al['id'],), fetch=True)
-                                if h_g:
-                                    for g in h_g: 
-                                        st.write(f"• {g['faixa']} ({g['data_graduacao'].strftime('%d/%m/%Y')})")
-                                else: st.caption("Sem histórico registrado.")
+                        with st.expander("📊 Histórico e Presenças"):
+                            pres_rows = db.executar_query("""
+                                SELECT DISTINCT data_presenca 
+                                FROM presencas 
+                                WHERE id_aluno=%s 
+                                ORDER BY data_presenca DESC
+                            """, (al['id'],), fetch=True) or []
 
-                            with t_p:
-                                st.markdown("📅 Frequência")
-                                p1 = db.executar_query("SELECT COUNT(*) as total FROM presencas WHERE id_aluno=%s AND EXTRACT(MONTH FROM data_presenca) = EXTRACT(MONTH FROM CURRENT_DATE) AND EXTRACT(YEAR FROM data_presenca) = EXTRACT(YEAR FROM CURRENT_DATE)", (al['id'],), fetch=True)
-                                p2 = db.executar_query("SELECT COUNT(*) as total FROM presencas WHERE id_aluno=%s AND EXTRACT(MONTH FROM data_presenca) = EXTRACT(MONTH FROM CURRENT_DATE - INTERVAL '1 month') AND EXTRACT(YEAR FROM data_presenca) = EXTRACT(YEAR FROM CURRENT_DATE - INTERVAL '1 month')", (al['id'],), fetch=True)
-                                
-                                cm1, cm2 = st.columns(2)
-                                cm1.metric("Atual", p1[0]['total'] if p1 else 0)
-                                cm2.metric("Anterior", p2[0]['total'] if p2 else 0)
+                            grad_rows = db.executar_query("""
+                                SELECT faixa, grau, data_graduacao 
+                                FROM historico_graduacoes 
+                                WHERE id_aluno=%s 
+                                ORDER BY data_graduacao DESC, id DESC
+                            """, (al['id'],), fetch=True) or []
+
+                            total_aulas = len(pres_rows)
+
+                            marcos_por_data = {}
+                            if al.get('data_inicio'):
+                                marcos_por_data.setdefault(al['data_inicio'], []).append("🚀 Início")
+
+                            vistos_marco = set()
+                            for g in reversed(grad_rows):
+                                dt_g = g.get('data_graduacao')
+                                if not dt_g:
+                                    continue
+                                grau_num = int(g['grau'] or 0)
+                                chave_unica = (g['faixa'], grau_num, dt_g)
+                                if chave_unica in vistos_marco:
+                                    continue
+                                vistos_marco.add(chave_unica)
+
+                                if grau_num > 0:
+                                    desc_marco = f"🥋 {grau_num}º grau ({g['faixa']})"
+                                else:
+                                    desc_marco = f"🥋 Faixa {g['faixa']}"
+                                if desc_marco not in marcos_por_data.get(dt_g, []):
+                                    marcos_por_data.setdefault(dt_g, []).append(desc_marco)
+
+                            datas_presenca = {r['data_presenca'] for r in pres_rows if r.get('data_presenca')}
+                            todas_datas = sorted(datas_presenca.union(marcos_por_data.keys()), reverse=True)
+
+                            st.markdown(f"""
+                            <div style="display:flex; justify-content:space-between; align-items:center; background:#191D26; border:1px solid #2a2d35; border-radius:8px; padding:6px 10px; margin-bottom:8px;">
+                                <span style="font-size:11px; color:#94A3B8; font-weight:600;">Total de Aulas</span>
+                                <span style="font-size:14px; font-weight:700; color:#4ade80;">{total_aulas}</span>
+                            </div>
+                            """, unsafe_allow_html=True)
+
+                            if todas_datas:
+                                grupos_mes = {}
+                                for dt_item in todas_datas:
+                                    chave = (dt_item.year, dt_item.month)
+                                    grupos_mes.setdefault(chave, []).append(dt_item)
+
+                                for idx_mes, ((ano_m, mes_m), lista_dt) in enumerate(grupos_mes.items()):
+                                    aulas_no_mes = sum(1 for d in lista_dt if d in datas_presenca)
+                                    titulo_mes = f"🗓️ {MESES_PT[mes_m]}/{ano_m} ({aulas_no_mes} {'aula' if aulas_no_mes == 1 else 'aulas'})"
+
+                                    with st.expander(titulo_mes, expanded=(idx_mes == 0)):
+                                        linhas_html = []
+                                        for d in lista_dt:
+                                            dt_fmt = d.strftime('%d/%m/%Y')
+                                            tags = marcos_por_data.get(d, [])
+                                            teve_treino = d in datas_presenca
+
+                                            if tags:
+                                                txt_marco = " • ".join(tags)
+                                                linhas_html.append(
+                                                    f"<div style='padding:4px 6px; margin-bottom:4px; background:#231b15; "
+                                                    f"border-left:3px solid #f59e0b; border-radius:5px; font-size:11px; color:#FDE68A;'>"
+                                                    f"<strong>{dt_fmt}</strong> - {txt_marco}</div>"
+                                                )
+                                            elif teve_treino:
+                                                linhas_html.append(
+                                                    f"<div style='padding:3px 6px; margin-bottom:3px; font-size:11px; color:#CBD5E1; "
+                                                    f"border-bottom:1px solid rgba(255,255,255,0.05);'>"
+                                                    f"<strong>{dt_fmt}</strong> - ✅ Treino</div>"
+                                                )
+                                        st.markdown("".join(linhas_html), unsafe_allow_html=True)
+                            else:
+                                st.caption("Sem histórico de treinos ou graduações.")
         else:
             st.warning("Nenhum membro encontrado.")
 
     # =======================================================
     # 7. RANKING "CASCA GROSSA"
     # =======================================================
-    elif "Ranking" in menu_selecionado:
+    elif menu_selecionado == "Rankings":
         st.title("🏆 Rankings e Conquistas")
 
         with st.container(border=True):

@@ -8,14 +8,11 @@ import views.monitor as monitor
 import views.aluno as aluno
 import views.professor as professor
 from datetime import date
-import time
 
 # --- 1. CONFIGURAÇÃO DA PÁGINA ---
-# Inicializamos o estado de login se não existir
 if 'logado' not in st.session_state: 
     st.session_state.logado = False
 
-# Definimos o estado inicial da sidebar: colapsada se não estiver logado
 st.set_page_config(
     page_title="SER Jiu-Jitsu Official", 
     page_icon="🥋", 
@@ -23,7 +20,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed" if not st.session_state.logado else "expanded"
 )
 
-# No topo do app.py, após o set_page_config
 st.markdown(
     f"""
     <link rel="manifest" href="/static/manifest.json">
@@ -42,69 +38,91 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# --- 2. CSS GLOBAL (REMOÇÃO DA SIDEBAR E IDENTIDADE VISUAL) ---
-# Se não estiver logado, aplicamos o CSS que mata a sidebar e centraliza o conteúdo
-css_customizado = ""
+# --- 2. CSS GLOBAL "APP-LIKE" (A MAQUIAGEM PESADA) ---
+css_customizado = """
+<style>
+    /* 1. Esconder cabeçalho, opções nativas e rodapé do Streamlit */
+    header {visibility: hidden;}
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    
+    /* 2. Fundo geral mais imersivo e escuro */
+    .stApp {
+        background-color: #0E1117;
+    }
+"""
+
 if not st.session_state.logado:
-    css_customizado = """
-    <style>
-        /* Remove completamente a sidebar cinza e o botão de abrir */
-        [data-testid="stSidebar"] {
-            display: none;
-        }
-        [data-testid="stSidebarNav"] {
-            display: none;
-        }
-        /* Ajusta a área principal para centralizar o formulário de 3 colunas */
-        .main .block-container {
-            max-width: 1000px; 
-            margin: 0 auto;
-            padding-top: 2rem;
-        }
-    </style>
+    css_customizado += """
+    /* Ocultar sidebar no Login */
+    [data-testid="stSidebar"] { display: none; }
+    [data-testid="stSidebarNav"] { display: none; }
     """
 
-st.markdown(f"""
-{css_customizado}
-<style>
-    /* Estilização de Métricas (Cards de Resumo) */
-    div[data-testid="stMetric"] {{ 
-        background-color: #1E1E1E; 
-        border: 1px solid #333; 
+css_customizado += """
+    /* 3. Ajuste de paddings (Mobile-First - Remove espaços em branco gigantes) */
+    .main .block-container {
+        padding-top: 1.5rem !important;
+        padding-bottom: 2rem !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        max-width: 1000px;
+        margin: 0 auto;
+    }
+
+    /* 4. Estilização de Containers (Efeito Card de Aplicativo) */
+    div[data-testid="stVerticalBlock"] > div[style*="border"] {
+        background-color: #151921 !important; 
+        border-radius: 16px !important; 
+        border: 1px solid #2a2d35 !important; 
+        box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.4) !important; 
+        padding: 15px !important;
+    }
+
+    /* 5. Padronização e Arredondamento de Botões (Tap-Friendly) */
+    .stButton > button {
+        width: 100%;
+        border-radius: 12px !important;
+        font-weight: bold;
+        height: 48px; /* Altura ideal para toque de dedo */
+        transition: all 0.2s ease-in-out;
+    }
+    .stButton > button:hover {
+        transform: scale(1.02);
+    }
+    
+    /* 6. Estilização de Métricas (Cards de Resumo no Topo) */
+    div[data-testid="stMetric"] { 
+        background-color: #1A1C23; 
+        border: 1px solid #2a2d35; 
         padding: 15px; 
-        border-radius: 10px; 
+        border-radius: 12px; 
         text-align: center; 
-        box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
-    }}
-    /* Boxes de Alerta Customizados (Identidade SER) */
-    .aviso-box {{ 
+        box-shadow: 0px 4px 10px rgba(0,0,0,0.3);
+    }
+    
+    /* 7. Caixas de Alerta Customizadas */
+    .aviso-box { 
         background-color: #ffd700; 
         color: #000; 
         padding: 15px; 
-        border-radius: 8px; 
+        border-radius: 12px; 
         margin-bottom: 20px; 
-        border-left: 8px solid #000; 
+        border-left: 8px solid #e50914; 
         font-weight: bold;
-    }}
-    /* Padronização de botões para ocupar largura total */
-    .stButton > button {{
-        width: 100%;
-        border-radius: 5px;
-        font-weight: bold;
-    }}
+    }
 </style>
-""", unsafe_allow_html=True)
+"""
+st.markdown(css_customizado, unsafe_allow_html=True)
 
 # --- 3. INICIALIZAÇÃO DO SISTEMA ---
 if 'usuario' not in st.session_state: 
     st.session_state.usuario = None
 
-# Garante a criação das tabelas no banco de dados
 db.setup_database()
 
 # --- 4. LÓGICA DE SINCRONIZAÇÃO DE DADOS ---
 def atualizar_dados_sessao():
-    """Mantém os dados do usuário atualizados (faixa, graus, etc) entre as navegações"""
     if st.session_state.logado and st.session_state.usuario:
         user_id = st.session_state.usuario['id']
         dados_atualizados = db.executar_query("SELECT * FROM usuarios WHERE id=%s", (user_id,), fetch=True)
@@ -113,39 +131,23 @@ def atualizar_dados_sessao():
 
 # --- 5. ROTEAMENTO DE TELAS ---
 if not st.session_state.logado:
-    # Chama a tela de Login/Cadastro. 
-    # Dentro de login.mostrar_login(), você deve usar st.columns(3) para os campos.
     login.mostrar_login()
 else:
-    # Se logado, sincroniza os dados e encaminha para o painel correspondente
     atualizar_dados_sessao()
-    
     perfil = st.session_state.usuario['perfil']
     
-    # Roteador de Perfis
-    if perfil == 'lider': 
-        lider.painel_lider()
-        
-    elif perfil == 'adm_filial': 
-        admin.painel_adm_filial()
-        
-    elif perfil == 'professor': 
-        professor.painel_professor()
-        
-    elif perfil == 'monitor': 
-        monitor.painel_monitor()
-        
-    elif perfil == 'aluno': 
-        aluno.painel_aluno()
-        
+    if perfil == 'lider': lider.painel_lider()
+    elif perfil == 'adm_filial': admin.painel_adm_filial()
+    elif perfil == 'professor': professor.painel_professor()
+    elif perfil == 'monitor': monitor.painel_monitor()
+    elif perfil == 'aluno': aluno.painel_aluno()
     else:
-        # Fallback para perfis não identificados
         st.error("Erro: Perfil de acesso não reconhecido.")
         if st.button("Tentar Novamente / Sair"):
             st.session_state.logado = False
             st.rerun()
 
-# --- 6. RODAPÉ DE VERSÃO (VISÍVEL APENAS NA SIDEBAR APÓS LOGIN) ---
+# --- 6. RODAPÉ DE VERSÃO ---
 if st.session_state.logado:
     st.sidebar.divider()
-    st.sidebar.caption(f"v3.0.0 - SER Jiu-Jitsu © {date.today().year}")
+    st.sidebar.caption(f"v3.1.0 - SER Jiu-Jitsu © {date.today().year}")

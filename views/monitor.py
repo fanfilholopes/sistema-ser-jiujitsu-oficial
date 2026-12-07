@@ -1,4 +1,5 @@
 import streamlit as st
+from streamlit_option_menu import option_menu
 import database as db
 import utils
 import pandas as pd
@@ -34,7 +35,20 @@ def painel_monitor():
     
     # --- MODO DE VISÃO ---
     st.sidebar.markdown("### 🔭 Navegação")
-    modo = st.sidebar.radio("Navegação", ["🧢 Área da Monitoria", "🥋 Minha Área de Aluno"], label_visibility="collapsed")
+    with st.sidebar:
+        modo = option_menu(
+            menu_title=None, 
+            options=["Área da Monitoria", "Minha Área de Aluno"],
+            icons=["person-badge", "person-fill"],
+            menu_icon="cast", 
+            default_index=0,
+            styles={
+                "container": {"padding": "0!important", "background-color": "transparent"},
+                "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
+                "nav-link": {"font-size": "15px", "text-align": "left", "margin":"0px", "--hover-color": "#262730"},
+                "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
+            }
+        )
 
     st.sidebar.markdown("---")
     
@@ -45,7 +59,7 @@ def painel_monitor():
     # =======================================================
     # MODO 1: ÁREA DA MONITORIA (Gestão)
     # =======================================================
-    if modo == "🧢 Área da Monitoria":
+    if modo == "Área da Monitoria":
         if not minha_turma_monitoria:
             st.warning("⚠️ Você ainda não foi vinculado a nenhuma turma como Monitor.")
             st.info("Peça para o Professor ou Admin editar a turma e selecionar seu nome no campo 'Monitor'.")
@@ -56,12 +70,26 @@ def painel_monitor():
         st.caption(f"Horário: {mt['horario']} | Dias: {mt['dias']}")
         
         # --- MENU HORIZONTAL ---
-        menu_monitoria = st.radio("Selecione a ação", ["✅ Chamada", "➕ Matrícula", "🎂 Aniversariantes"], horizontal=True, label_visibility="collapsed")
+        menu_monitoria = option_menu(
+            menu_title=None, 
+            options=["Chamada", "Matrícula", "Aniversariantes"],
+            icons=["check2-square", "person-plus", "gift"],
+            menu_icon="cast", 
+            default_index=0,
+            orientation="horizontal",
+            styles={
+                "container": {"padding": "0!important", "background-color": "transparent"},
+                "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
+                "nav-link": {"font-size": "15px", "text-align": "center", "margin":"0px", "--hover-color": "#262730"},
+                "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
+            }
+        )
         st.divider()
 
         # --- CHAMADA DA TURMA ---
-        if menu_monitoria == "✅ Chamada":
+        if menu_monitoria == "Chamada":
             st.markdown("### 📋 Realizar Chamada")
+            st.caption("👆 Toque no card do aluno para confirmar ou remover a presença instantaneamente.")
             data_aula = st.date_input("Data da Aula", value=date.today())
             
             alunos = db.executar_query("""
@@ -74,34 +102,29 @@ def painel_monitor():
             res_presencas = db.executar_query("SELECT id_aluno FROM checkins WHERE id_turma=%s AND data_aula=%s AND validado=TRUE", (mt['id'], data_aula), fetch=True)
             presencas_hoje = [x[0] for x in res_presencas] if res_presencas else []
             
-            with st.form("chamada_monitor"):
-                checks = []
-                if alunos:
-                    c_al = st.columns(2)
-                    for i, a in enumerate(alunos):
-                        with c_al[i % 2]:
-                            ja_marcado = a['id'] in presencas_hoje
-                            if st.checkbox(f"{a['nome_completo']} ({a['faixa']})", value=ja_marcado, key=f"mon_ch_{a['id']}"):
-                                checks.append(a['id'])
-                else:
-                    st.caption("Nenhum aluno matriculado nesta turma.")
-                
-                if st.form_submit_button("💾 Salvar Chamada Oficial", type="primary", use_container_width=True):
-                    # Limpa as presenças do dia para esta turma para evitar duplicidade
-                    db.executar_query("DELETE FROM checkins WHERE id_turma=%s AND data_aula=%s", (mt['id'], data_aula))
-                    
-                    for uid in checks:
-                        db.executar_query("""
-                            INSERT INTO checkins (id_aluno, id_turma, id_filial, data_aula, validado) 
-                            VALUES (%s, %s, %s, %s, TRUE)
-                        """, (uid, mt['id'], id_filial, data_aula))
-                    
-                    st.success(f"Chamada de {len(checks)} alunos salva!")
-                    time.sleep(1)
-                    st.rerun()
+            if alunos:
+                cols_al = st.columns(2)
+                for idx, a in enumerate(alunos):
+                    ja_marcado = a['id'] in presencas_hoje
+                    cor_icone = "✅" if ja_marcado else "⬜"
+                    tipo_botao = "primary" if ja_marcado else "secondary"
+
+                    with cols_al[idx % 2]:
+                        if st.button(f"{cor_icone} {a['nome_completo'].strip()}", key=f"tap_mon_{a['id']}", type=tipo_botao, use_container_width=True):
+                            if ja_marcado:
+                                # Desmarcar (Remove do checkin e da tabela de presenças finais)
+                                db.executar_query("DELETE FROM checkins WHERE data_aula=%s AND id_aluno=%s AND id_turma=%s", (data_aula, a['id'], mt['id']))
+                                db.executar_query("DELETE FROM presencas WHERE data_presenca=%s AND id_aluno=%s", (data_aula, a['id']))
+                            else:
+                                # Marcar (Insere no checkin já validado e projeta para os rankings)
+                                db.executar_query("INSERT INTO checkins (id_aluno, id_turma, id_filial, data_aula, validado) VALUES (%s, %s, %s, %s, TRUE)", (a['id'], mt['id'], id_filial, data_aula))
+                                db.executar_query("INSERT INTO presencas (id_aluno, data_presenca, metodo) VALUES (%s, %s, 'Manual')", (a['id'], data_aula))
+                            st.rerun()
+            else:
+                st.caption("Nenhum aluno matriculado nesta turma.")
 
         # --- MATRÍCULA PELO MONITOR ---
-        elif menu_monitoria == "➕ Matrícula":
+        elif menu_monitoria == "Matrícula":
             st.markdown("### 📝 Nova Matrícula")
             st.info("ℹ️ O cadastro ficará **Pendente** para aprovação do Admin da Filial.")
             
@@ -154,7 +177,7 @@ def painel_monitor():
                             st.rerun()
 
         # --- ANIVERSARIANTES ---
-        elif menu_monitoria == "🎂 Aniversariantes":
+        elif menu_monitoria == "Aniversariantes":
             st.markdown("### 🎉 Aniversariantes do Mês")
             niver = db.executar_query("""
                 SELECT nome_completo, TO_CHAR(data_nascimento, 'DD/MM') as dia 
