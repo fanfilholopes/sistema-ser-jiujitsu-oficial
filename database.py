@@ -2,7 +2,7 @@ import streamlit as st
 import psycopg2
 import psycopg2.extras
 from psycopg2 import pool
-from datetime import date
+from datetime import date, datetime
 
 # --- POOL DE CONEXÃO COM CACHE ---
 @st.cache_resource
@@ -108,6 +108,185 @@ def registrar_nova_faixa(id_aluno, nova_faixa, manter_graus=False, id_professor=
     executar_query(sql_hist, (id_aluno, nova_faixa, graus_finais, data_ref, id_professor))
     return True
 
+# =======================================================
+# --- FUNÇÕES DE CONFORMIDADE LGPD (LEI 13.709/2018) ---
+# =======================================================
+
+def registrar_log_lgpd(id_usuario, acao, detalhes=None, id_ator=None):
+    """Registra evento de auditoria LGPD para o titular."""
+    ator = id_ator if id_ator is not None else id_usuario
+    return executar_query(
+        """
+        INSERT INTO logs_lgpd (id_usuario, id_ator, acao, detalhes, criado_em)
+        VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
+        """,
+        (id_usuario, ator, acao, detalhes)
+    )
+
+def registrar_consentimento_lgpd(
+    id_usuario,
+    versao_termo="v1.0",
+    nome_responsavel=None,
+    telefone_responsavel=None,
+    responsavel_cpf=None
+):
+    """Registra o aceite explícito do termo LGPD e dados do responsável (quando aplicável)."""
+    sql = """
+        UPDATE usuarios
+        SET lgpd_aceito = TRUE,
+            lgpd_data_aceite = CURRENT_TIMESTAMP,
+            lgpd_versao_termo = %s,
+            nome_responsavel = COALESCE(%s, nome_responsavel),
+            telefone_responsavel = COALESCE(%s, telefone_responsavel),
+            responsavel_cpf = COALESCE(%s, responsavel_cpf)
+        WHERE id = %s
+    """
+    ok = executar_query(
+        sql,
+        (versao_termo, nome_responsavel, telefone_responsavel, responsavel_cpf, id_usuario)
+    )
+    if ok:
+        registrar_log_lgpd(
+            id_usuario=id_usuario,
+            acao="CONSENTIMENTO_LGPD",
+            detalhes=f"Termo {versao_termo} aceito."
+        )
+    return bool(ok)
+
+def solicitar_exclusao_lgpd(id_usuario, motivo=None):
+    """Registra solicitação de revogação de consentimento / exclusão ou anonimização."""
+    sql = """
+        UPDATE usuarios
+        SET solicitacao_exclusao = TRUE,
+            data_solicitacao_exclusao = CURRENT_TIMESTAMP
+        WHERE id = %s
+    """
+    ok = executar_query(sql, (id_usuario,))
+    if ok:
+        det = f"Motivo: {motivo.strip()}" if motivo and motivo.strip() else "Solicitação registrada pelo titular."
+        registrar_log_lgpd(
+            id_usuario=id_usuario,
+            acao="SOLICITACAO_EXCLUSAO_LGPD",
+            detalhes=det
+        )
+    return bool(ok)
+
+def exportar_dados_titular_lgpd(id_usuario, id_ator=None):
+    """Retorna dicionário estruturado com os dados do titular e registra acesso/portabilidade."""
+    usuario_rows = executar_query(
+        """
+        SELECT id, nome_completo, email, telefone, perfil, id_filial, id_turma,
+               faixa, graus, data_inicio, data_graduacao, data_ultimo_grau,
+               data_nascimento, nome_responsavel, telefone_responsavel, responsavel_cpf,
+               status_conta, data_criacao, lgpd_aceito, lgpd_data_aceite, lgpd_versao_termo,
+               solicitacao_exclusao, data_solicitacao_exclusao, anonimizado, data_anonimizacao
+        FROM usuarios
+        WHERE id = %s
+        """,
+        (id_usuario,),
+        fetch=True
+    ) or []
+
+    if not usuario_rows:
+        return None
+
+    dados_usuario = dict(usuario_rows[0])
+    for k, v in list(dados_usuario.items()):
+        if isinstance(v, (date, datetime)):
+            dados_usuario[k] = v.isoformat()
+
+    checkins_rows = executar_query(
+        """
+        SELECT id, id_turma, id_filial, data_aula, validado, created_at
+        FROM checkins
+        WHERE id_aluno = %s
+        ORDER BY data_aula DESC, id DESC
+        """,
+        (id_usuario,),
+        fetch=True
+    ) or []
+
+    graduacoes_rows = executar_query(
+        """
+        SELECT id, faixa, grau, data_graduacao, id_professor
+        FROM historico_graduacoes
+        WHERE id_aluno = %s
+        ORDER BY data_graduacao DESC, id DESC
+        """,
+        (id_usuario,),
+        fetch=True
+    ) or []
+
+    competicoes_rows = executar_query(
+        """
+        SELECT id, id_filial, data_competicao, nome_campeonato, medalha, pontos, status
+        FROM historico_competicoes
+        WHERE id_aluno = %s
+        ORDER BY data_competicao DESC, id DESC
+        """,
+        (id_usuario,),
+        fetch=True
+    ) or []
+
+    def _serializar_lista(rows):
+        lista = []
+        for r in rows:
+            item = dict(r)
+            for ck, cv in list(item.items()):
+                if isinstance(cv, (date, datetime)):
+                    item[ck] = cv.isoformat()
+            lista.append(item)
+        return lista
+
+    registrar_log_lgpd(
+        id_usuario=id_usuario,
+        acao="EXPORTACAO_DADOS_LGPD",
+        detalhes="Exportação de dados pessoais do titular.",
+        id_ator=id_ator or id_usuario
+    )
+
+    return {
+        "gerado_em": datetime.now().isoformat(),
+        "titular": dados_usuario,
+        "checkins": _serializar_lista(checkins_rows),
+        "historico_graduacoes": _serializar_lista(graduacoes_rows),
+        "historico_competicoes": _serializar_lista(competicoes_rows)
+    }
+
+def anonimizar_usuario_lgpd(id_usuario, id_ator=None):
+    """
+    Anonimiza dados pessoais identificáveis do usuário mantendo histórico técnico
+    (presenças, graduações e competições agregadas) para integridade do sistema.
+    """
+    nome_anonimo = f"Titular Anonimizado #{id_usuario}"
+    email_anonimo = f"anonimizado_{id_usuario}@lgpd.local"
+
+    sql = """
+        UPDATE usuarios
+        SET nome_completo = %s,
+            email = %s,
+            telefone = NULL,
+            data_nascimento = NULL,
+            nome_responsavel = NULL,
+            telefone_responsavel = NULL,
+            responsavel_cpf = NULL,
+            foto_perfil = NULL,
+            status_conta = 'Anonimizado',
+            anonimizado = TRUE,
+            data_anonimizacao = CURRENT_TIMESTAMP,
+            solicitacao_exclusao = FALSE
+        WHERE id = %s
+    """
+    ok = executar_query(sql, (nome_anonimo, email_anonimo, id_usuario))
+    if ok:
+        registrar_log_lgpd(
+            id_usuario=id_usuario,
+            acao="ANONIMIZACAO_LGPD",
+            detalhes="Dados pessoais anonimizados conforme LGPD.",
+            id_ator=id_ator or id_usuario
+        )
+    return bool(ok)
+
 # --- SETUP INICIAL ---
 def setup_database():
     queries = [
@@ -152,12 +331,30 @@ def setup_database():
             publico_alvo TEXT DEFAULT 'Todos',
             ativo BOOLEAN DEFAULT TRUE
         );""",
+
+        # Tabela de Logs de Auditoria LGPD
+        """CREATE TABLE IF NOT EXISTS logs_lgpd (
+            id SERIAL PRIMARY KEY,
+            id_usuario INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+            id_ator INTEGER,
+            acao VARCHAR(80) NOT NULL,
+            detalhes TEXT,
+            criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );""",
         
         # Atualizações de Colunas Necessárias
         "ALTER TABLE turmas ADD COLUMN IF NOT EXISTS responsavel TEXT;",
         "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS data_inicio DATE DEFAULT CURRENT_DATE;",
         "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS data_ultimo_grau DATE;",
-        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_perfil TEXT;"
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_perfil TEXT;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lgpd_aceito BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lgpd_data_aceite TIMESTAMP;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lgpd_versao_termo VARCHAR(20);",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS responsavel_cpf VARCHAR(20);",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS solicitacao_exclusao BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS data_solicitacao_exclusao TIMESTAMP;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS anonimizado BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS data_anonimizacao TIMESTAMP;"
     ]
     
     db_pool = get_pool()
