@@ -8,35 +8,56 @@ import requests
 from datetime import date
 import views.admin as admin_view
 
-def painel_lider():
+def painel_lider(renderizar_sidebar=True):
     user = st.session_state.usuario
     perfil = user.get('perfil', 'lider')
     
     # =======================================================
     # 1. SIDEBAR DE COMANDO 👑
     # =======================================================
-    try:
-        st.sidebar.image("logoser.jpg", width=150)
-    except:
-        pass
+    if renderizar_sidebar:
+        try:
+            st.sidebar.image("logoser.jpg", width=150)
+        except:
+            pass
 
-    st.sidebar.title("Painel Mestre 👑")
-    st.sidebar.markdown(f"Bem-vindo, **{user['nome_completo'].split(' ')[0]}**")
-    
-    st.sidebar.divider()
-    
-    st.sidebar.subheader("🔭 Modo de Visão")
-    modo_visao = st.sidebar.radio(
-        "Selecione o contexto:",
-        ["🌍 Rede & Estratégia", "🥋 Minha Sede (Aulas)"],
-        label_visibility="collapsed"
-    )
-    
-    st.sidebar.divider()
-    
-    if st.sidebar.button("🚪 Sair do Sistema", use_container_width=True, type="secondary"):
-        st.session_state.logado = False
-        st.rerun()
+        st.sidebar.title("Painel Mestre 👑")
+        st.sidebar.markdown(f"Bem-vindo, **{user['nome_completo'].split(' ')[0]}**")
+        
+        st.sidebar.divider()
+        
+        st.sidebar.subheader("🔭 Modo de Visão")
+        modo_visao = st.sidebar.radio(
+            "Selecione o contexto:",
+            ["🌍 Rede & Estratégia", "🥋 Minha Sede (Aulas)"],
+            label_visibility="collapsed"
+        )
+        
+        st.sidebar.divider()
+        
+        if st.sidebar.button("🚪 Sair do Sistema", width='stretch', type="secondary"):
+            st.session_state.logado = False
+            st.rerun()
+    else:
+        c_top1, c_top2, c_top3 = st.columns([1.2, 2.2, 1], vertical_alignment="center")
+        with c_top1:
+            if st.button("☰ Mostrar Menu", key="mostrar_menu_lider", width='stretch'):
+                st.session_state.sidebar_state = "expanded"
+                st.rerun()
+        with c_top2:
+            st.caption(f"👑 **{user['nome_completo'].strip()}** — Painel Mestre")
+        with c_top3:
+            if st.button("🚪 Sair", key="sair_lider_topo", width='stretch'):
+                st.session_state.logado = False
+                st.rerun()
+
+        modo_visao = st.radio(
+            "Selecione o contexto:",
+            ["🌍 Rede & Estratégia", "🥋 Minha Sede (Aulas)"],
+            horizontal=True,
+            label_visibility="collapsed"
+        )
+        st.divider()
 
     # =======================================================
     # CONTEXTO 1: ESTRATÉGICO (VISÃO GLOBAL DA REDE)
@@ -87,7 +108,7 @@ def painel_lider():
                     df_f = pd.DataFrame(df_faixas_raw, columns=['faixa', 'qtd'])
                     fig_f = px.pie(df_f, values='qtd', names='faixa', hole=0.5, color_discrete_sequence=px.colors.qualitative.Pastel)
                     fig_f.update_layout(margin=dict(t=0, b=0, l=0, r=0), showlegend=False)
-                    st.plotly_chart(fig_f, use_container_width=True)
+                    st.plotly_chart(fig_f, width='stretch')
 
             with g2:
                 st.markdown("##### 📈 Top Filiais (Alunos)")
@@ -101,7 +122,7 @@ def painel_lider():
                     df_b = pd.DataFrame(df_filiais_raw, columns=['filial', 'qtd'])
                     fig_b = px.bar(df_b, x='filial', y='qtd', text='qtd', color='filial')
                     fig_b.update_layout(margin=dict(t=20, b=0, l=0, r=0), showlegend=False, xaxis_title=None, yaxis_title=None)
-                    st.plotly_chart(fig_b, use_container_width=True)
+                    st.plotly_chart(fig_b, width='stretch')
 
         # --- ABA 2: ALUNOS GLOBAL ---
         with tab_alunos:
@@ -120,7 +141,7 @@ def painel_lider():
                     n_nasc = c5.date_input("Nascimento", value=date(2000,1,1), format="DD/MM/YYYY")
                     n_tel = c6.text_input("Telefone")
                     
-                    if st.form_submit_button("Finalizar Matrícula", type="primary", use_container_width=True):
+                    if st.form_submit_button("Finalizar Matrícula", type="primary", width='stretch'):
                         if n_nome and n_email and n_filial:
                             db.executar_query(
                                 "INSERT INTO usuarios (nome_completo, email, senha, id_filial, faixa, data_nascimento, telefone, perfil, status_conta) VALUES (%s,%s,'123',%s,%s,%s,%s,'aluno','Ativo')",
@@ -167,7 +188,7 @@ def painel_lider():
                         c1.write(f"**{s['nome_completo'].strip()}** ({s['filial']})")
                         c2.info(f"{s['faixa_atual']} ➔ {s['nova_faixa']}")
                         
-                        if c3.button("✅ Homologar", key=f"hom_{s['id']}", use_container_width=True, type="primary"):
+                        if c3.button("✅ Homologar", key=f"hom_{s['id']}", width='stretch', type="primary"):
                             # CORREÇÃO: Utiliza a função oficial para atualizar Faixa, Graus, Histórico e zerar a Data do Cronômetro
                             db.registrar_nova_faixa(s['id_aluno'], s['nova_faixa'], manter_graus=False)
                             
@@ -194,7 +215,7 @@ def painel_lider():
             
             if certificados:
                 df_certs = pd.DataFrame(certificados)
-                st.dataframe(df_certs, use_container_width=True, hide_index=True)
+                st.dataframe(df_certs, width='stretch', hide_index=True)
             else:
                 st.caption("Nenhum histórico recente.")
 
@@ -220,7 +241,7 @@ def painel_lider():
                     d_u = {u['nome_completo'].strip(): u['id'] for u in u_lista} if u_lista else {}
                     f_adm_nome = st.selectbox("Responsável / Admin", ["--- Selecione ---"] + list(d_u.keys()))
                     
-                    if st.form_submit_button("🚀 Criar Unidade e Promover Admin", type="primary", use_container_width=True):
+                    if st.form_submit_button("🚀 Criar Unidade e Promover Admin", type="primary", width='stretch'):
                         if f_nome and f_municipio and f_adm_nome != "--- Selecione ---":
                             loc_full = f"{f_rua} - {f_municipio}/{f_estado}"
                             
@@ -259,7 +280,7 @@ def painel_lider():
                             
                             b_save, b_del, _ = st.columns([1, 1, 2])
                             
-                            if b_save.form_submit_button("💾 Salvar Alterações", use_container_width=True):
+                            if b_save.form_submit_button("💾 Salvar Alterações", width='stretch'):
                                 db.executar_query(
                                     "UPDATE filiais SET nome=%s, endereco=%s, telefone_contato=%s WHERE id=%s",
                                     (u_nome, u_end, u_tel, f['id'])
@@ -268,7 +289,7 @@ def painel_lider():
                                 time.sleep(0.5)
                                 st.rerun()
                                 
-                            if b_del.form_submit_button("🗑️ Excluir Unidade", use_container_width=True):
+                            if b_del.form_submit_button("🗑️ Excluir Unidade", width='stretch'):
                                 try:
                                     db.executar_query("DELETE FROM filiais WHERE id=%s", (f['id'],))
                                     st.warning("Unidade removida.")

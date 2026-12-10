@@ -86,10 +86,18 @@ def painel_adm_filial(renderizar_sidebar=True):
             )
         st.sidebar.markdown("---")
         
-        if st.sidebar.button("Sair", use_container_width=True):
+        if st.sidebar.button("Sair", width='stretch'):
             st.session_state.logado = False
             st.rerun()
     else:
+        c_menu_btn, c_menu_info = st.columns([1.2, 2.8], vertical_alignment="center")
+        with c_menu_btn:
+            if st.button("☰ Mostrar Menu", key="mostrar_menu_admin", width='stretch'):
+                st.session_state.sidebar_state = "expanded"
+                st.rerun()
+        with c_menu_info:
+            st.caption("Menu lateral oculto — navegue pelas abas abaixo ou clique em Mostrar Menu.")
+
         menu_selecionado = option_menu(
             menu_title=None, 
             options=["Painel", "Chamada", "Rankings", "Graduações", "Turmas", "Alunos"],
@@ -175,12 +183,12 @@ def painel_adm_filial(renderizar_sidebar=True):
                         st.caption(f"🥋 {novo['faixa']} ({novo['graus']}º G) | 🎂 {idade_n} anos")
                         
                         b_aprov, b_recus = st.columns(2)
-                        if b_aprov.button("✅ Aprovar", key=f"acp_p_{novo['id']}", use_container_width=True, type="primary"):
+                        if b_aprov.button("✅ Aprovar", key=f"acp_p_{novo['id']}", width='stretch', type="primary"):
                             db.executar_query("UPDATE usuarios SET status_conta='Ativo' WHERE id=%s", (novo['id'],))
                             db.registrar_nova_faixa(novo['id'], novo['faixa'], manter_graus=True)
                             db.registrar_log_lgpd(novo['id'], "APROVACAO_CADASTRO", "Cadastro aprovado na administração.", id_ator=user['id'])
                             st.rerun()
-                        if b_recus.button("❌ Recusar", key=f"rcs_p_{novo['id']}", use_container_width=True):
+                        if b_recus.button("❌ Recusar", key=f"rcs_p_{novo['id']}", width='stretch'):
                             db.executar_query("DELETE FROM usuarios WHERE id=%s", (novo['id'],))
                             st.rerun()
             st.divider()
@@ -213,7 +221,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                     plot_bgcolor='rgba(0,0,0,0)',
                     font=dict(color='#A0A0A0')
                 )
-                st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
+                st.plotly_chart(fig, width='stretch', config={'displayModeBar': False})
             else:
                 st.caption("Sem dados de faixas cadastrados.")
 
@@ -239,7 +247,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                         st.markdown(f"**{icone}** - {n['nome_completo'].strip()}")
                         if eh_h:
                             t_n = ''.join(filter(str.isdigit, str(n['telefone'] or "")))
-                            st.link_button("🥳 Enviar Parabéns", f"https://wa.me/55{t_n}?text=Parabéns!", type="primary", use_container_width=True)
+                            st.link_button("🥳 Enviar Parabéns", f"https://wa.me/55{t_n}?text=Parabéns!", type="primary", width='stretch')
                         
                         if eh_h: st.markdown("</div>", unsafe_allow_html=True)
             else:
@@ -273,9 +281,9 @@ def painel_adm_filial(renderizar_sidebar=True):
                         
                         tel_s = ''.join(filter(str.isdigit, str(s['telefone'] or "")))
                         msg_s = f"Fala {s['nome_completo'].strip()}! Sentimos sua falta nos treinos da SER Jiu-Jitsu. Quando você volta pro tatame?"
-                        c_z.link_button("💬 Cobrar", f"https://wa.me/55{tel_s}?text={msg_s}", use_container_width=True)
+                        c_z.link_button("💬 Cobrar", f"https://wa.me/55{tel_s}?text={msg_s}", width='stretch')
                         
-                        if c_i.button("🚫 Inativar", key=f"ina_dash_{s['id']}", type="secondary", use_container_width=True):
+                        if c_i.button("🚫 Inativar", key=f"ina_dash_{s['id']}", type="secondary", width='stretch'):
                             db.executar_query("UPDATE usuarios SET status_conta='Inativo' WHERE id=%s", (s['id'],))
                             st.toast(f"{s['nome_completo'].strip()} foi inativado.")
                             time.sleep(0.5)
@@ -358,7 +366,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                         tipo_botao = "primary" if is_p else "secondary"
 
                         with cols_al[idx % 2]:
-                            if st.button(f"{cor_icone} {al['nome_completo'].strip()}", key=f"tap_man_{al['id']}", type=tipo_botao, use_container_width=True):
+                            if st.button(f"{cor_icone} {al['nome_completo'].strip()}", key=f"tap_man_{al['id']}", type=tipo_botao, width='stretch'):
                                 if is_p:
                                     db.executar_query("DELETE FROM presencas WHERE data_presenca=%s AND id_aluno=%s", (data_aula, al['id']))
                                     db.executar_query("DELETE FROM checkins WHERE data_aula=%s AND id_aluno=%s AND id_turma=%s", (data_aula, al['id'], id_t_filtro))
@@ -556,7 +564,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                             st.markdown(f"<p style='color:#00C851; font-size:13px; font-weight:600; margin:10px 0;'>✅ {a['msg']}</p>", unsafe_allow_html=True)
 
                             if a['troca']:
-                                if st.button("📝 Indicar p/ Exame", key=f"sol_{a['id']}", use_container_width=True, type="primary"):
+                                if st.button("📝 Indicar p/ Exame", key=f"sol_{a['id']}", width='stretch', type="primary"):
                                     db.executar_query("""
                                         INSERT INTO solicitacoes_graduacao (id_aluno, id_filial, faixa_atual, nova_faixa, status)
                                         VALUES (%s, %s, %s, 'A Definir', 'Pendente')
@@ -572,7 +580,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                                     format="DD/MM/YYYY",
                                     key=f"dt_grau_{a['id']}"
                                 )
-                                if st.button("⚡ Conceder Grau", key=f"g_adm_{a['id']}", use_container_width=True, type="primary"):
+                                if st.button("⚡ Conceder Grau", key=f"g_adm_{a['id']}", width='stretch', type="primary"):
                                     db.registrar_grau_direto(a['id'], user['id'], data_grau=data_grau_sel)
                                     st.balloons()
                                     st.success(f"Grau registrado em {data_grau_sel.strftime('%d/%m/%Y')}!")
@@ -591,10 +599,10 @@ def painel_adm_filial(renderizar_sidebar=True):
                             st.markdown(f"**{p['nome_completo'].strip().title()}**")
                             st.caption(f"Faixa Atual: **{p.get('faixa_atual') or 'Indefinida'}**")
                             b1, b2 = st.columns(2)
-                            if b1.button("✅ Aceitar", key=f"aceit_{p['id']}", type="primary", use_container_width=True):
+                            if b1.button("✅ Aceitar", key=f"aceit_{p['id']}", type="primary", width='stretch'):
                                 db.executar_query("UPDATE solicitacoes_graduacao SET status='Aceito' WHERE id=%s", (p['id'],))
                                 st.rerun()
-                            if b2.button("❌ Recusar", key=f"recusa_{p['id']}", use_container_width=True):
+                            if b2.button("❌ Recusar", key=f"recusa_{p['id']}", width='stretch'):
                                 db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (p['id'],))
                                 st.rerun()
                 st.divider()
@@ -622,12 +630,12 @@ def painel_adm_filial(renderizar_sidebar=True):
                             nova_cor = st.selectbox("Faixa Conquistada:", lista_cores, index=idx_padrao, key=f"sel_faixa_{a['id']}")
 
                             col_b1, col_b2 = st.columns(2)
-                            if col_b1.button("✅ Aprovar no Exame", key=f"ok_ex_{a['id']}", type="primary", use_container_width=True):
+                            if col_b1.button("✅ Aprovar no Exame", key=f"ok_ex_{a['id']}", type="primary", width='stretch'):
                                 db.executar_query("UPDATE solicitacoes_graduacao SET nova_faixa=%s, status='Realizado' WHERE id=%s", (nova_cor, a['id']))
                                 st.success("Enviado para homologação final!")
                                 time.sleep(0.6)
                                 st.rerun()
-                            if col_b2.button("❌ Cancelar Exame", key=f"can_ex_{a['id']}", use_container_width=True):
+                            if col_b2.button("❌ Cancelar Exame", key=f"can_ex_{a['id']}", width='stretch'):
                                 db.executar_query("DELETE FROM solicitacoes_graduacao WHERE id=%s", (a['id'],))
                                 st.rerun()
             else:
@@ -766,9 +774,9 @@ def painel_adm_filial(renderizar_sidebar=True):
                             """, unsafe_allow_html=True)
 
                             c_btn1, c_btn2 = st.columns(2)
-                            if c_btn1.button("✏️ Editar", key=f"edit_t_{t['id']}", use_container_width=True):
+                            if c_btn1.button("✏️ Editar", key=f"edit_t_{t['id']}", width='stretch'):
                                 st.session_state.edit_turma_id = t['id']; st.rerun()
-                            if c_btn2.button("🗑️ Excluir", key=f"del_t_{t['id']}", use_container_width=True):
+                            if c_btn2.button("🗑️ Excluir", key=f"del_t_{t['id']}", width='stretch'):
                                 db.executar_query("DELETE FROM turmas WHERE id=%s", (t['id'],)); st.rerun()
             else: st.info("Nenhuma turma cadastrada.")
 
@@ -807,7 +815,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                                 nome_fmt = " ".join(a['nome_completo'].strip().split()).title()
                                 r_col1, r_col2 = st.columns([3.2, 1.1], vertical_alignment="center")
                                 r_col1.markdown(f"<div style='padding:6px 4px; font-size:14px; color:#F1F5F9;'><strong>{nome_fmt}</strong> <span style='color:#94A3B8; font-size:12px;'>• {a['faixa']}</span></div>", unsafe_allow_html=True)
-                                if r_col2.button("Remover", key=f"rem_al_{a['id']}", use_container_width=True, help="Remover da turma"):
+                                if r_col2.button("Remover", key=f"rem_al_{a['id']}", width='stretch', help="Remover da turma"):
                                     db.executar_query("UPDATE usuarios SET id_turma=NULL WHERE id=%s", (a['id'],)); st.rerun()
                         else:
                             st.caption("Nenhum aluno encontrado nesta turma.")
@@ -826,7 +834,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                                 nome_fmt = " ".join(a['nome_completo'].strip().split()).title()
                                 r_col1, r_col2 = st.columns([3.2, 1.1], vertical_alignment="center")
                                 r_col1.markdown(f"<div style='padding:6px 4px; font-size:14px; color:#F1F5F9;'><strong>{nome_fmt}</strong> <span style='color:#94A3B8; font-size:12px;'>• {a['faixa']}</span></div>", unsafe_allow_html=True)
-                                if r_col2.button("➕ Add", key=f"add_al_{a['id']}", type="primary", use_container_width=True, help="Adicionar à turma"):
+                                if r_col2.button("➕ Add", key=f"add_al_{a['id']}", type="primary", width='stretch', help="Adicionar à turma"):
                                     db.executar_query("UPDATE usuarios SET id_turma=%s WHERE id=%s", (id_t_alvo, a['id'])); st.rerun()
                         else:
                             st.caption("Não há alunos sem turma.")
@@ -899,12 +907,12 @@ def painel_adm_filial(renderizar_sidebar=True):
                     c_sl1, c_sl2, c_sl3 = st.columns([2.5, 1.2, 1.3], vertical_alignment="center")
                     dt_sl = sl['data_solicitacao_exclusao'].strftime('%d/%m/%Y %H:%M') if sl.get('data_solicitacao_exclusao') else "-"
                     c_sl1.markdown(f"**{sl['nome_completo'].strip().title()}** ({sl.get('email') or '-'}) — pedido em `{dt_sl}`")
-                    if c_sl2.button("♻️ Anonimizar", key=f"anon_lgpd_{sl['id']}", type="primary", use_container_width=True):
+                    if c_sl2.button("♻️ Anonimizar", key=f"anon_lgpd_{sl['id']}", type="primary", width='stretch'):
                         if db.anonimizar_usuario_lgpd(sl['id'], id_ator=user['id']):
                             st.success("Titular anonimizado conforme LGPD!")
                             time.sleep(0.6)
                             st.rerun()
-                    if c_sl3.button("↩️ Manter Conta", key=f"keep_lgpd_{sl['id']}", use_container_width=True):
+                    if c_sl3.button("↩️ Manter Conta", key=f"keep_lgpd_{sl['id']}", width='stretch'):
                         db.executar_query("UPDATE usuarios SET solicitacao_exclusao=FALSE WHERE id=%s", (sl['id'],))
                         db.registrar_log_lgpd(sl['id'], "SOLICITACAO_EXCLUSAO_CANCELADA", "Solicitação encerrada sem anonimização.", id_ator=user['id'])
                         st.rerun()
@@ -952,7 +960,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                         
                         st.write("")
                         cb1, cb2 = st.columns(2)
-                        if cb1.form_submit_button("💾 Salvar Todas as Alterações", type="primary", use_container_width=True):
+                        if cb1.form_submit_button("💾 Salvar Todas as Alterações", type="primary", width='stretch'):
                             faixa_antiga = al_dados['faixa']
                             grau_antigo = int(al_dados['graus'] or 0)
                             novo_grau_int = int(novo_grau)
@@ -992,7 +1000,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                             time.sleep(0.5)
                             st.rerun()
                             
-                        if cb2.form_submit_button("❌ Cancelar", use_container_width=True):
+                        if cb2.form_submit_button("❌ Cancelar", width='stretch'):
                             st.session_state['aluno_edit_id'] = None
                             st.rerun()
                 st.divider()
@@ -1004,12 +1012,12 @@ def painel_adm_filial(renderizar_sidebar=True):
                 st.warning(f"Alterar cargo de {' '.join(al_p['nome_completo'].strip().split()).title()}?")
                 n_perfil = st.selectbox("Novo Perfil:", ["aluno", "monitor", "professor"], index=0)
                 cp1, cp2 = st.columns(2)
-                if cp1.button("Confirmar Promoção", type="primary", use_container_width=True):
+                if cp1.button("Confirmar Promoção", type="primary", width='stretch'):
                     db.executar_query("UPDATE usuarios SET perfil=%s WHERE id=%s", (n_perfil, id_p))
                     st.session_state['promover_cargo_id'] = None
                     st.success("Cargo atualizado!")
                     time.sleep(0.5); st.rerun()
-                if cp2.button("Desistir", use_container_width=True):
+                if cp2.button("Desistir", width='stretch'):
                     st.session_state['promover_cargo_id'] = None
                     st.rerun()
             st.divider()
@@ -1068,19 +1076,19 @@ def painel_adm_filial(renderizar_sidebar=True):
                         bz, be, bu, bs = st.columns(4)
                         tel_l = ''.join(filter(str.isdigit, str(al['telefone'] or "")))
                         if tel_l and not al.get('anonimizado'):
-                            bz.link_button("💬", f"https://wa.me/55{tel_l}", help="Chamar no WhatsApp", use_container_width=True)
+                            bz.link_button("💬", f"https://wa.me/55{tel_l}", help="Chamar no WhatsApp", width='stretch')
                         else:
-                            bz.button("—", key=f"no_zap_{al['id']}", disabled=True, help="Sem telefone ou anonimizado", use_container_width=True)
+                            bz.button("—", key=f"no_zap_{al['id']}", disabled=True, help="Sem telefone ou anonimizado", width='stretch')
                         
-                        if be.button("📝", key=f"btn_ed_{al['id']}", disabled=bool(al.get('anonimizado')), help="Editar cadastro", use_container_width=True):
+                        if be.button("📝", key=f"btn_ed_{al['id']}", disabled=bool(al.get('anonimizado')), help="Editar cadastro", width='stretch'):
                             st.session_state['aluno_edit_id'] = al['id']
                             st.rerun()
                         
-                        if bu.button("🆙", key=f"btn_up_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alterar cargo", use_container_width=True):
+                        if bu.button("🆙", key=f"btn_up_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alterar cargo", width='stretch'):
                             st.session_state['promover_cargo_id'] = al['id']
                             st.rerun()
 
-                        if bs.button("🔄", key=f"btn_st_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alternar Ativo/Inativo", use_container_width=True):
+                        if bs.button("🔄", key=f"btn_st_{al['id']}", disabled=bool(al.get('anonimizado')), help="Alternar Ativo/Inativo", width='stretch'):
                             n_st = "Inativo" if al['status_conta'] == "Ativo" else "Ativo"
                             db.executar_query("UPDATE usuarios SET status_conta=%s WHERE id=%s", (n_st, al['id']))
                             st.rerun()
@@ -1189,7 +1197,7 @@ def painel_adm_filial(renderizar_sidebar=True):
 
                         if eh_admin and not al.get('anonimizado'):
                             with st.expander("🔒 Ações LGPD"):
-                                if st.button("📥 Exportar JSON", key=f"exp_adm_{al['id']}", use_container_width=True):
+                                if st.button("📥 Exportar JSON", key=f"exp_adm_{al['id']}", width='stretch'):
                                     dados_exp = db.exportar_dados_titular_lgpd(al['id'], id_ator=user['id'])
                                     if dados_exp:
                                         st.session_state[f"adm_json_{al['id']}"] = json.dumps(dados_exp, ensure_ascii=False, indent=2)
@@ -1200,9 +1208,9 @@ def painel_adm_filial(renderizar_sidebar=True):
                                         file_name=f"lgpd_titular_{al['id']}.json",
                                         mime="application/json",
                                         key=f"dl_adm_{al['id']}",
-                                        use_container_width=True
+                                        width='stretch'
                                     )
-                                if st.button("♻️ Anonimizar Titular", key=f"anon_card_{al['id']}", use_container_width=True):
+                                if st.button("♻️ Anonimizar Titular", key=f"anon_card_{al['id']}", width='stretch'):
                                     if db.anonimizar_usuario_lgpd(al['id'], id_ator=user['id']):
                                         st.success("Dados anonimizados!")
                                         time.sleep(0.5)
@@ -1223,7 +1231,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                 """, (id_filial,), fetch=True) or []
                 if logs_rows:
                     df_logs = pd.DataFrame([dict(r) for r in logs_rows])
-                    st.dataframe(df_logs, use_container_width=True)
+                    st.dataframe(df_logs, width='stretch')
                 else:
                     st.caption("Nenhum evento LGPD registrado até o momento.")
 
@@ -1270,7 +1278,7 @@ def painel_adm_filial(renderizar_sidebar=True):
             
             if len(rank_mes) > 3:
                 with st.expander("Ver classificação completa"):
-                    st.dataframe(pd.DataFrame(rank_mes[3:], columns=['nome_completo', 'faixa', 'treinos']), use_container_width=True)
+                    st.dataframe(pd.DataFrame(rank_mes[3:], columns=['nome_completo', 'faixa', 'treinos']), width='stretch')
         else:
             st.info("Nenhum treino registrado nesta categoria este mês.")
 
@@ -1337,7 +1345,7 @@ def painel_adm_filial(renderizar_sidebar=True):
                     al_sel = st.selectbox("Atleta", list(opts_al.keys())) if opts_al else None
                     med_tipo = st.selectbox("Medalha", ["Ouro", "Prata", "Bronze", "Participação"])
                     torneio = st.text_input("Campeonato")
-                    if st.form_submit_button("Registrar Conquista", use_container_width=True, type="primary"):
+                    if st.form_submit_button("Registrar Conquista", width='stretch', type="primary"):
                         if al_sel and torneio:
                             pts = {"Ouro": 9, "Prata": 3, "Bronze": 1, "Participação": 0.5}[med_tipo]
                             db.executar_query("""

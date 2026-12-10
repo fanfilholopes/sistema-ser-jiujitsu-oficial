@@ -16,7 +16,7 @@ def mostrar_login():
         c_logo_esq, c_logo_centro, c_logo_dir = st.columns([1.5, 1, 1.5])
         with c_logo_centro:
             try: 
-                st.image("logoser.jpg", use_container_width=True)
+                st.image("logoser.jpg", width='stretch')
             except: 
                 st.markdown("<h2 style='text-align: center;'>🥋 SER</h2>", unsafe_allow_html=True)
         
@@ -37,7 +37,7 @@ def mostrar_login():
                         email = st.text_input("E-mail").strip().lower()
                         senha = st.text_input("Senha", type="password")
                         
-                        if st.form_submit_button("Acessar", use_container_width=True):
+                        if st.form_submit_button("Acessar", width='stretch'):
                             user_res = db.executar_query("SELECT * FROM usuarios WHERE email=%s AND senha=%s", (email, senha), fetch=True)
                             
                             if user_res:
@@ -124,7 +124,7 @@ def mostrar_login():
                     value=False
                 )
 
-                if st.button("✅ Solicitar Cadastro", type="primary", use_container_width=True):
+                if st.button("✅ Solicitar Cadastro", type="primary", width='stretch'):
                     email_limpo = email_novo.strip().lower()
                     if not nome.strip() or not email_limpo or not senha_nova:
                         st.error("Campos obrigatórios vazios.")
@@ -183,7 +183,7 @@ def mostrar_login():
                         nova_s = st.text_input("Nova Senha", type="password")
                         nova_s_conf = st.text_input("Confirme a Nova Senha", type="password")
                         
-                        if st.form_submit_button("Redefinir Senha", use_container_width=True):
+                        if st.form_submit_button("Redefinir Senha", width='stretch'):
                             if nova_s != nova_s_conf:
                                 st.error("As senhas não conferem.")
                             elif len(nova_s) < 4:

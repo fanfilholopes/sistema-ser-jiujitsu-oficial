@@ -8,66 +8,79 @@ from core.motores_graduacao import calcular_status_graduacao
 import time
 import os
 
-def painel_professor():
+def painel_professor(renderizar_sidebar=True):
     user = st.session_state.usuario
     id_filial_origem = user['id_filial']
     id_prof = user['id']
     perfil = user.get('perfil', 'professor')
+    cargo_texto = utils.CARGOS.get(perfil, perfil).upper()
 
     # =======================================================
     # --- SIDEBAR PADRONIZADA ---
     # =======================================================
-    
-    # 1. FOTO DO USUÁRIO LOGADO
-    foto_url = user.get('foto_perfil')
-    
-    col_foto, col_vazia = st.sidebar.columns([1, 0.2])
-    with col_foto:
-        if foto_url and os.path.exists(foto_url):
-            try: 
-                st.image(foto_url, width=120)
-            except: 
-                st.markdown("## 👤")
-        else:
-            st.markdown("## 👤") # Fallback se não tiver foto
-
-    st.sidebar.markdown(f"### {user['nome_completo']}")
-    cargo_texto = utils.CARGOS.get(perfil, perfil).upper()
-    st.sidebar.caption(f"🛡️ {cargo_texto}")
-    
-    # 2. BOTÃO DE "MEU PERFIL" (UPLOAD DE FOTO)
-    with st.sidebar.popover("⚙️ Meu Perfil", use_container_width=True):
-        st.markdown("#### Atualizar Foto")
-        nova_foto = st.file_uploader("Escolha uma imagem", type=["jpg", "jpeg", "png"])
+    if renderizar_sidebar:
+        # 1. FOTO DO USUÁRIO LOGADO
+        foto_url = user.get('foto_perfil')
         
-        if nova_foto is not None:
-            if st.button("💾 Salvar Foto", use_container_width=True):
-                pasta_fotos = "fotos_perfil"
-                os.makedirs(pasta_fotos, exist_ok=True)
-                
-                caminho_foto = os.path.join(pasta_fotos, f"user_{user['id']}_{nova_foto.name}")
-                with open(caminho_foto, "wb") as f:
-                    f.write(nova_foto.getbuffer())
-                
-                db.executar_query("UPDATE usuarios SET foto_perfil=%s WHERE id=%s", (caminho_foto, user['id']))
-                st.session_state.usuario['foto_perfil'] = caminho_foto
-                
-                st.success("Foto atualizada! Oss!")
-                time.sleep(1)
+        col_foto, col_vazia = st.sidebar.columns([1, 0.2])
+        with col_foto:
+            if foto_url and os.path.exists(foto_url):
+                try: 
+                    st.image(foto_url, width=120)
+                except: 
+                    st.markdown("## 👤")
+            else:
+                st.markdown("## 👤") # Fallback se não tiver foto
+
+        st.sidebar.markdown(f"### {user['nome_completo']}")
+        st.sidebar.caption(f"🛡️ {cargo_texto}")
+        
+        # 2. BOTÃO DE "MEU PERFIL" (UPLOAD DE FOTO)
+        with st.sidebar.popover("⚙️ Meu Perfil", width='stretch'):
+            st.markdown("#### Atualizar Foto")
+            nova_foto = st.file_uploader("Escolha uma imagem", type=["jpg", "jpeg", "png"])
+            
+            if nova_foto is not None:
+                if st.button("💾 Salvar Foto", width='stretch'):
+                    pasta_fotos = "fotos_perfil"
+                    os.makedirs(pasta_fotos, exist_ok=True)
+                    
+                    caminho_foto = os.path.join(pasta_fotos, f"user_{user['id']}_{nova_foto.name}")
+                    with open(caminho_foto, "wb") as f:
+                        f.write(nova_foto.getbuffer())
+                    
+                    db.executar_query("UPDATE usuarios SET foto_perfil=%s WHERE id=%s", (caminho_foto, user['id']))
+                    st.session_state.usuario['foto_perfil'] = caminho_foto
+                    
+                    st.success("Foto atualizada! Oss!")
+                    time.sleep(1)
+                    st.rerun()
+
+        st.sidebar.markdown("---")
+        
+        if st.sidebar.button("Sair", width='stretch'):
+            st.session_state.logado = False
+            st.rerun()
+
+        # 3. LOGO DO SISTEMA NO RODAPÉ
+        st.sidebar.markdown("<br><br><br><br>", unsafe_allow_html=True)
+        try:
+            st.sidebar.image("logoser.jpg", width='stretch')
+        except:
+            pass
+    else:
+        c_top1, c_top2, c_top3 = st.columns([1.2, 2.2, 1], vertical_alignment="center")
+        with c_top1:
+            if st.button("☰ Mostrar Menu", key="mostrar_menu_prof", width='stretch'):
+                st.session_state.sidebar_state = "expanded"
                 st.rerun()
-
-    st.sidebar.markdown("---")
-    
-    if st.sidebar.button("Sair", use_container_width=True):
-        st.session_state.logado = False
-        st.rerun()
-
-    # 3. LOGO DO SISTEMA NO RODAPÉ
-    st.sidebar.markdown("<br><br><br><br>", unsafe_allow_html=True)
-    try:
-        st.sidebar.image("logoser.jpg", use_container_width=True)
-    except:
-        pass
+        with c_top2:
+            st.caption(f"👤 **{user['nome_completo'].strip()}** • 🛡️ {cargo_texto}")
+        with c_top3:
+            if st.button("Sair", key="sair_prof_topo", width='stretch'):
+                st.session_state.logado = False
+                st.rerun()
+        st.divider()
 
     # =======================================================
     # --- ABA ÚNICA: GESTÃO DE TATAME ---
@@ -101,11 +114,11 @@ def painel_professor():
                 c_info.caption(f"Turma: {p['turma']} às {p['horario']}{txt_local}")
                 
                 col_ok, col_no = c_btn.columns(2)
-                if col_ok.button("✅", key=f"ok_{p['id']}", help="Aceitar Presença", use_container_width=True):
+                if col_ok.button("✅", key=f"ok_{p['id']}", help="Aceitar Presença", width='stretch'):
                     db.executar_query("UPDATE checkins SET validado=TRUE WHERE id=%s", (p['id'],))
                     st.toast(f"{p['nome_completo']} confirmado!"); time.sleep(0.5); st.rerun()
                 
-                if col_no.button("❌", key=f"no_{p['id']}", help="Recusar", use_container_width=True):
+                if col_no.button("❌", key=f"no_{p['id']}", help="Recusar", width='stretch'):
                     db.executar_query("DELETE FROM checkins WHERE id=%s", (p['id'],))
                     st.toast("Check-in recusado."); time.sleep(0.5); st.rerun()
     else:
@@ -198,10 +211,10 @@ def painel_professor():
                     # CORREÇÃO: Desabilita o botão se já houver uma indicação rodando
                     if aluno['id'] in mapa_solic_ativas:
                         status_atual = mapa_solic_ativas[aluno['id']]
-                        st.button(f"Em andamento ({status_atual})", key=f"btn_bloq_{aluno['id']}", disabled=True, use_container_width=True)
+                        st.button(f"Em andamento ({status_atual})", key=f"btn_bloq_{aluno['id']}", disabled=True, width='stretch')
                     elif apto:
                         if is_faixa:
-                            if st.button("Indicar Faixa", key=f"btn_faixa_{aluno['id']}", use_container_width=True, type="primary"):
+                            if st.button("Indicar Faixa", key=f"btn_faixa_{aluno['id']}", width='stretch', type="primary"):
                                 sql_sol = """
                                     INSERT INTO solicitacoes_graduacao (id_aluno, id_filial, faixa_atual, status) 
                                     VALUES (%s, %s, %s, 'Pendente')
@@ -211,7 +224,7 @@ def painel_professor():
                                 time.sleep(1)
                                 st.rerun()
                         else:
-                            if st.button("Conceder Grau", key=f"btn_grau_{aluno['id']}", use_container_width=True, type="primary"):
+                            if st.button("Conceder Grau", key=f"btn_grau_{aluno['id']}", width='stretch', type="primary"):
                                 sucesso = db.registrar_grau_direto(aluno['id'], id_prof)
                                 if sucesso:
                                     st.balloons()

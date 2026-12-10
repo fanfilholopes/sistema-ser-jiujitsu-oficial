@@ -7,7 +7,7 @@ from datetime import date
 import time
 import views.aluno as aluno_view
 
-def painel_monitor():
+def painel_monitor(renderizar_sidebar=True):
     user = st.session_state.usuario
     id_monitor = user['id']
     id_filial = user['id_filial']
@@ -19,42 +19,72 @@ def painel_monitor():
     # =======================================================
     # --- SIDEBAR PADRONIZADA ---
     # =======================================================
-    try: 
-        st.sidebar.image("logoser.jpg", width=150)
-    except: 
-        pass
+    if renderizar_sidebar:
+        try: 
+            st.sidebar.image("logoser.jpg", width=150)
+        except: 
+            pass
 
-    st.sidebar.markdown("## Painel Monitor")
-    st.sidebar.caption(f"Olá, {user['nome_completo']}")
-    
-    if minha_turma_monitoria:
-        mt_badge = minha_turma_monitoria[0]
-        st.sidebar.success(f"🧢 Monitor da: **{mt_badge['nome']}**")
+        st.sidebar.markdown("## Painel Monitor")
+        st.sidebar.caption(f"Olá, {user['nome_completo']}")
+        
+        if minha_turma_monitoria:
+            mt_badge = minha_turma_monitoria[0]
+            st.sidebar.success(f"🧢 Monitor da: **{mt_badge['nome']}**")
 
-    st.sidebar.markdown("---")
-    
-    # --- MODO DE VISÃO ---
-    st.sidebar.markdown("### 🔭 Navegação")
-    with st.sidebar:
+        st.sidebar.markdown("---")
+        
+        # --- MODO DE VISÃO ---
+        st.sidebar.markdown("### 🔭 Navegação")
+        with st.sidebar:
+            modo = option_menu(
+                menu_title=None, 
+                options=["Área da Monitoria", "Minha Área de Aluno"],
+                icons=["person-badge", "person-fill"],
+                menu_icon="cast", 
+                default_index=0,
+                styles={
+                    "container": {"padding": "0!important", "background-color": "transparent"},
+                    "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
+                    "nav-link": {"font-size": "15px", "text-align": "left", "margin":"0px", "--hover-color": "#262730"},
+                    "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
+                }
+            )
+
+        st.sidebar.markdown("---")
+        
+        if st.sidebar.button("Sair", width='stretch'):
+            st.session_state.logado = False
+            st.rerun()
+    else:
+        c_top1, c_top2, c_top3 = st.columns([1.2, 2.2, 1], vertical_alignment="center")
+        with c_top1:
+            if st.button("☰ Mostrar Menu", key="mostrar_menu_monitor", width='stretch'):
+                st.session_state.sidebar_state = "expanded"
+                st.rerun()
+        with c_top2:
+            turma_lbl = f" • 🧢 {minha_turma_monitoria[0]['nome']}" if minha_turma_monitoria else ""
+            st.caption(f"👤 **{user['nome_completo'].strip()}**{turma_lbl}")
+        with c_top3:
+            if st.button("Sair", key="sair_monitor_topo", width='stretch'):
+                st.session_state.logado = False
+                st.rerun()
+
         modo = option_menu(
             menu_title=None, 
             options=["Área da Monitoria", "Minha Área de Aluno"],
             icons=["person-badge", "person-fill"],
             menu_icon="cast", 
             default_index=0,
+            orientation="horizontal",
             styles={
                 "container": {"padding": "0!important", "background-color": "transparent"},
                 "icon": {"color": "#A0A0A0", "font-size": "18px"}, 
-                "nav-link": {"font-size": "15px", "text-align": "left", "margin":"0px", "--hover-color": "#262730"},
+                "nav-link": {"font-size": "15px", "text-align": "center", "margin":"0px", "--hover-color": "#262730"},
                 "nav-link-selected": {"background-color": "#E50914", "color": "white", "font-weight": "bold"},
             }
         )
-
-    st.sidebar.markdown("---")
-    
-    if st.sidebar.button("Sair", use_container_width=True):
-        st.session_state.logado = False
-        st.rerun()
+        st.divider()
 
     # =======================================================
     # MODO 1: ÁREA DA MONITORIA (Gestão)
@@ -110,7 +140,7 @@ def painel_monitor():
                     tipo_botao = "primary" if ja_marcado else "secondary"
 
                     with cols_al[idx % 2]:
-                        if st.button(f"{cor_icone} {a['nome_completo'].strip()}", key=f"tap_mon_{a['id']}", type=tipo_botao, use_container_width=True):
+                        if st.button(f"{cor_icone} {a['nome_completo'].strip()}", key=f"tap_mon_{a['id']}", type=tipo_botao, width='stretch'):
                             if ja_marcado:
                                 # Desmarcar (Remove do checkin e da tabela de presenças finais)
                                 db.executar_query("DELETE FROM checkins WHERE data_aula=%s AND id_aluno=%s AND id_turma=%s", (data_aula, a['id'], mt['id']))
@@ -147,7 +177,7 @@ def painel_monitor():
                     st.warning(f"👶 Aluno Kids ({idade} anos)")
                     nm_resp = st.text_input("Nome do Responsável")
                 
-                if st.form_submit_button("🚀 Enviar Matrícula", type="primary", use_container_width=True):
+                if st.form_submit_button("🚀 Enviar Matrícula", type="primary", width='stretch'):
                     if not nome or not email:
                         st.error("Preencha o Nome e E-mail.")
                     elif is_kid and not nm_resp:

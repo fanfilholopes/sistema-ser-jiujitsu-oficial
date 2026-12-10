@@ -100,10 +100,18 @@ def painel_aluno(renderizar_sidebar=True):
         )
 
         st.sidebar.markdown("---")
-        if st.sidebar.button("Sair", key="sair_aluno", use_container_width=True):
+        if st.sidebar.button("Sair", key="sair_aluno", width='stretch'):
             st.session_state.logado = False
             st.rerun()
     else:
+        c_menu_btn, c_menu_info = st.columns([1.2, 2.8], vertical_alignment="center")
+        with c_menu_btn:
+            if st.button("☰ Mostrar Menu", key="mostrar_menu_aluno", width='stretch'):
+                st.session_state.sidebar_state = "expanded"
+                st.rerun()
+        with c_menu_info:
+            st.caption("Use a barra abaixo para alternar as telas ou clique em Mostrar Menu.")
+
         menu_selecionado = st.radio(
             "Navegação do Aluno", 
             opcoes_menu, 
@@ -133,7 +141,7 @@ def painel_aluno(renderizar_sidebar=True):
                 else:
                     st.warning("⏳ Aguardando Prof.")
             else:
-                if st.button("📲 Fazer Check-in", type="primary", use_container_width=True):
+                if st.button("📲 Fazer Check-in", type="primary", width='stretch'):
                     if user.get('id_turma'):
                         db.executar_query(
                             "INSERT INTO checkins (id_aluno, id_turma, id_filial, data_aula, validado) VALUES (%s, %s, %s, CURRENT_DATE, FALSE)",
@@ -424,7 +432,7 @@ def painel_aluno(renderizar_sidebar=True):
             with st.container(border=True):
                 st.markdown("#### 📥 Exportar Meus Dados (Art. 18)")
                 st.caption("Baixe um ficheiro JSON com seus dados cadastrais, check-ins, graduações e competições.")
-                if st.button("🔄 Gerar Pacote de Dados", use_container_width=True):
+                if st.button("🔄 Gerar Pacote de Dados", width='stretch'):
                     pacote = db.exportar_dados_titular_lgpd(user['id'])
                     if pacote:
                         st.session_state[f"pacote_lgpd_{user['id']}"] = json.dumps(pacote, ensure_ascii=False, indent=2)
@@ -437,7 +445,7 @@ def painel_aluno(renderizar_sidebar=True):
                         data=json_pronto,
                         file_name=f"dados_lgpd_usuario_{user['id']}_{date.today().isoformat()}.json",
                         mime="application/json",
-                        use_container_width=True
+                        width='stretch'
                     )
 
         with c_exc:
@@ -451,8 +459,8 @@ def painel_aluno(renderizar_sidebar=True):
                 else:
                     with st.form("form_solicitacao_exclusao_lgpd"):
                         motivo_exc = st.text_area("Motivo (opcional)", placeholder="Ex.: Encerramento dos treinos ou revogação de consentimento.")
-                        if st.form_submit_button("Registrar Solicitação", type="secondary", use_container_width=True):
+                        if st.form_submit_button("Registrar Solicitação", type="secondary", width='stretch'):
                             if db.solicitar_exclusao_lgpd(user['id'], motivo=motivo_exc):
                                 st.success("Solicitação registada! A equipe administrativa será notificada.")
                                 time.sleep(1)
-                                st.rerun()[cite: 6, 8]
+                                st.rerun()
